@@ -1,0 +1,5 @@
+# WiseCam: LAN-only networking.
+# true  = the camera never installs a default route (IPv4 or IPv6) or a DNS
+#         server, so it cannot reach anything outside its own subnet.
+# false = normal networking.
+LAN_ONLY=true

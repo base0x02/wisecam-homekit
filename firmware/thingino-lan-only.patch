@@ -1,0 +1,157 @@
+diff --git a/overlay/etc/default/ntp.conf b/overlay/etc/default/ntp.conf
+index bc16154..e69de29 100644
+--- a/overlay/etc/default/ntp.conf
++++ b/overlay/etc/default/ntp.conf
+@@ -1 +0,0 @@
+-server thingino.pool.ntp.org iburst
+diff --git a/overlay/etc/default/resolv.conf b/overlay/etc/default/resolv.conf
+index 8208aef..a0c8480 100644
+--- a/overlay/etc/default/resolv.conf
++++ b/overlay/etc/default/resolv.conf
+@@ -1,3 +1 @@
+-nameserver 9.9.9.9
+-nameserver 8.8.8.8
+-nameserver 1.1.1.1
++# WiseCam: no public DNS servers. LAN-only mode uses no DNS at all.
+diff --git a/overlay/usr/share/udhcpc/default.script b/overlay/usr/share/udhcpc/default.script
+index b642810..f868700 100755
+--- a/overlay/usr/share/udhcpc/default.script
++++ b/overlay/usr/share/udhcpc/default.script
+@@ -38,6 +38,10 @@ get_interface_type() {
+ 	esac
+ }
+ 
++# WiseCam: LAN-only mode, see /etc/default/lan-only
++LAN_ONLY=false
++[ -f /etc/default/lan-only ] && . /etc/default/lan-only
++
+ case "$1" in
+ 	deconfig)
+ 		ip -4 addr flush dev $interface up
+@@ -47,7 +51,13 @@ case "$1" in
+ 	renew | bound)
+ 		echo "Setting IP address $ip on $interface"
+ 		ip addr add $ip$NETMASK $BROADCAST dev $interface
+-		if [ -n "$router" ]; then
++		if [ "$LAN_ONLY" = "true" ]; then
++			echo "LAN-only: not adding a default route"
++			while route del default gw 0.0.0.0 dev $interface 2>/dev/null; do
++				:
++			done
++			ip route replace 224.0.0.0/4 dev $interface
++		elif [ -n "$router" ]; then
+ 			echo -c 240 -e "- Deleting routers"
+ 			while route del default gw 0.0.0.0 dev $interface; do
+ 				:
+diff --git a/overlay/usr/share/udhcpc/default.script.d/dns b/overlay/usr/share/udhcpc/default.script.d/dns
+index 6de569d..6fc675c 100755
+--- a/overlay/usr/share/udhcpc/default.script.d/dns
++++ b/overlay/usr/share/udhcpc/default.script.d/dns
+@@ -3,6 +3,13 @@
+ 
+ RESOLV_WORKING_FILE="/tmp/resolv.conf"
+ 
++# WiseCam: no DNS servers in LAN-only mode (lookups would leave the LAN)
++[ -f /etc/default/lan-only ] && . /etc/default/lan-only
++if [ "$LAN_ONLY" = "true" ]; then
++	: >"$RESOLV_WORKING_FILE"
++	exit 0
++fi
++
+ case "$1" in
+ 	bound | renew)
+ 		echo "Use DHCP provided DNS servers"
+diff --git a/overlay/usr/share/udhcpc/default.script.d/ntp b/overlay/usr/share/udhcpc/default.script.d/ntp
+index 243ae06..e096b60 100755
+--- a/overlay/usr/share/udhcpc/default.script.d/ntp
++++ b/overlay/usr/share/udhcpc/default.script.d/ntp
+@@ -2,6 +2,9 @@
+ 
+ case "$1" in
+ 	bound | renew)
++		# WiseCam: in LAN-only mode ask the router for time when DHCP names no server
++		[ -f /etc/default/lan-only ] && . /etc/default/lan-only
++		[ -z "$ntpsrv" ] && [ "$LAN_ONLY" = "true" ] && ntpsrv="${router%% *}"
+ 		[ -n "$ntpsrv" ] && timectl set-ntp --source dhcp "$ntpsrv"
+ 		;;
+ 	rebound)
+diff --git a/package/thingino-kopt/files/odhcp6c b/package/thingino-kopt/files/odhcp6c
+index 5e324ab..472b810 100644
+--- a/package/thingino-kopt/files/odhcp6c
++++ b/package/thingino-kopt/files/odhcp6c
+@@ -13,6 +13,14 @@ if [ "$(sysctl -n net.ipv6.conf.all.disable_ipv6)" -ne 0 ]; then
+ 	exit 0
+ fi
+ 
++# WiseCam: in LAN-only mode never ask for an IPv6 address or IPv6 DNS servers
++LAN_ONLY=false
++[ -f /etc/default/lan-only ] && . /etc/default/lan-only
++if [ "$LAN_ONLY" = "true" ]; then
++	echo "LAN-only: DHCPv6 off on $IFACE" >&2
++	exit 0
++fi
++
+ if [ "true" != "$IF_DHCP_V6_ENABLED" ]; then
+ 	echo -c 160 -e "DHCPv6 disabled on $IFACE" >&2
+ 	exit 0
+diff --git a/package/thingino-raptor/thingino-raptor.mk b/package/thingino-raptor/thingino-raptor.mk
+index 8b907e7..833ac18 100644
+--- a/package/thingino-raptor/thingino-raptor.mk
++++ b/package/thingino-raptor/thingino-raptor.mk
+@@ -391,7 +391,10 @@ define THINGINO_RAPTOR_INSTALL_PREVIEW
+ 	$(INSTALL) -D -m 0644 $(THINGINO_RAPTOR_PKGDIR)/files/www/preview.html \
+ 		$(TARGET_DIR)/var/www/preview.html
+ endef
++# WiseCam: that page needs rwd. Without it keep the stock MJPEG preview.
++ifeq ($(BR2_PACKAGE_THINGINO_RAPTOR_WEBRTC),y)
+ THINGINO_RAPTOR_TARGET_FINALIZE_HOOKS += THINGINO_RAPTOR_INSTALL_PREVIEW
++endif
+ 
+ # Raptor's copy of the imaging script, installed over thingino-webui's for the
+ # same reason as preview.html above. The noise-reduction fields are left to
+diff --git a/package/thingino-webui/files/www/config-network.html b/package/thingino-webui/files/www/config-network.html
+index 30717e8..2433fd4 100644
+--- a/package/thingino-webui/files/www/config-network.html
++++ b/package/thingino-webui/files/www/config-network.html
+@@ -40,10 +40,10 @@
+                 <p><label for="hostname">Hostname</label>
+                   <input type="text" class="form-control" id="hostname" pattern="[A-Za-z0-9\-\.]+" required data-help="Letters, numbers, period and hyphen only"></p>
+                 <p><label for="dns_primary">Primary DNS</label>
+-                  <input type="text" class="form-control" id="dns_primary" placeholder="1.1.1.1" required></p>
++                  <input type="text" class="form-control" id="dns_primary"></p>
+                 <p><label for="dns_secondary">Secondary DNS</label>
+-                  <input type="text" class="form-control" id="dns_secondary" placeholder="8.8.8.8"></p>
+-                <p class="small">At least one DNS server is required; the second one is optional and provides redundancy.</p>
++                  <input type="text" class="form-control" id="dns_secondary"></p>
++                <p class="small">Leave both blank. This camera is LAN-only and uses no DNS; anything entered here is ignored once the network is up.</p>
+               </div>
+               <div class="col">
+                 <h4>Wi-Fi Configuration</h4>
+diff --git a/package/thingino-webui/files/www/preview.html b/package/thingino-webui/files/www/preview.html
+index d419617..3c5f916 100644
+--- a/package/thingino-webui/files/www/preview.html
++++ b/package/thingino-webui/files/www/preview.html
+@@ -36,7 +36,7 @@
+           </div><!-- .card-header -->
+           <div class="card-body">
+             <div id="frame" class="position-relative mb-2">
+-              <img id="preview" src="/a/nostream.svg" class="img-fluid" alt="Image: Preview" tabindex="-1" data-stream="ch0">
++              <img id="preview" src="/a/nostream.svg" class="img-fluid" alt="Image: Preview" tabindex="-1" data-stream="ch1">
+             </div>
+             <!-- THINGINO_PLUGIN_PREVIEW_BODY -->
+           </div>
+diff --git a/package/thingino-webui/files/www/x/json-config-network.cgi b/package/thingino-webui/files/www/x/json-config-network.cgi
+index 668c3a5..dddb53e 100755
+--- a/package/thingino-webui/files/www/x/json-config-network.cgi
++++ b/package/thingino-webui/files/www/x/json-config-network.cgi
+@@ -489,7 +489,9 @@ ensure_dns() {
+ 	local server
+ 	dns_primary=$(trim_value "$1")
+ 	dns_secondary=$(trim_value "$2")
+-	[ -n "$dns_primary$dns_secondary" ] || json_error "400 Bad Request" "At least one DNS server is required" "missing_dns"
++	# WiseCam: LAN-only mode uses no DNS, so blank is fine
++	[ -f /etc/default/lan-only ] && . /etc/default/lan-only
++	[ "$LAN_ONLY" = "true" ] || [ -n "$dns_primary$dns_secondary" ] || json_error "400 Bad Request" "At least one DNS server is required" "missing_dns"
+ 	for server in "$dns_primary" "$dns_secondary"; do
+ 		[ -z "$server" ] || valid_dns_server "$server" || json_error "400 Bad Request" "A DNS server must be an IP address" "invalid_dns"
+ 	done

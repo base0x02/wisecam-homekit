@@ -1,0 +1,24 @@
+#!/bin/sh
+# WiseCam: replace the well-known streamer password with a random one, unique
+# to this camera, before the streamer starts. Runs once; a password the owner
+# sets later is left alone.
+
+CONF=/etc/raptor.conf
+
+start() {
+	[ -f "$CONF" ] || return 0
+	grep -qE '^[[:space:]]*password[[:space:]]*=[[:space:]]*thingino[[:space:]]*$' "$CONF" || return 0
+	pw=$(head -c 256 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 24)
+	[ "${#pw}" -eq 24 ] || { echo "wisecam: no random password" >&2; return 1; }
+	sed "s/^\([[:space:]]*password[[:space:]]*=[[:space:]]*\)thingino[[:space:]]*\$/\1$pw/" "$CONF" >"$CONF.new" &&
+		cat "$CONF.new" >"$CONF"
+	rm -f "$CONF.new"
+	chmod 600 "$CONF"
+	echo "wisecam: streamer password randomised"
+}
+
+case "$1" in
+	start) start ;;
+	stop) true ;;
+	*) echo "Usage: $0 {start|stop}"; exit 1 ;;
+esac

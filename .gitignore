@@ -1,0 +1,15 @@
+# Other people's work: fetched, not redistributed
+/demo_*.bin
+/rea/
+/build/
+/tools/
+/firmware/installer/*.zip
+/firmware/installer/*.bin
+# Outputs and local files
+/firmware/dist/
+/work/
+/.claude/
+.DS_Store
+# Camera backups hold keys and Wi-Fi details
+WYZE_BACKUP_*/
+combined_backup.bin
