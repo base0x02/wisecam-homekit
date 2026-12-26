@@ -34,10 +34,28 @@ the camera off the internet.
 | Encrypted HomeKit | Pairing needs the camera's own setup code. Control and media are encrypted by HomeKit | ✅ |
 | HTTPS and SSH | Certificates and SSH keys are created on the camera, not shared between cameras | 🔧 |
 
+## A simple web page
+
+New in build 12. The everyday settings are on one page, and everything else is under **Advanced settings**.
+
+| Feature | What it means | Status |
+|---|---|---|
+| One page for everyday settings | Apple Home, name, Wi-Fi, password, picture, night vision, sound and time zone. Each row shows its current value | 🔧 |
+| Light | About 25 KB in place of about 500 KB, with no outside fonts or scripts | 🔧 |
+| Picture check | Takes a still picture, so you can see what night vision and turning the picture change. Works with live preview off | 🔧 |
+| Light and dark | Follows your phone or computer | 🔧 |
+| Asks first | Unpairing, restarting, changing Wi-Fi, stopping sound, turning on SSH and turning off the web page wait for your answer | 🔧 |
+| Safe saving | Each change writes only its own setting, and never the temporary picture quality HomeKit asks for | 🔧 |
+| New password, new logins | Changing the password logs out every other browser | 🔧 |
+
+- The username is always `root`.
+- The camera's name can have letters, digits and hyphens. A name you gave it in the Home app stays.
+- The detailed pages behind Advanced settings still look like Thingino's. Change them while nobody is
+  watching in the Home app: they can store a temporary, lower picture quality.
+
 ## Only HomeKit, unless you say otherwise
 
-New in build 11. The start page shows the HomeKit status, says in one sentence what the camera
-offers on your network, and has one switch per service under **Advanced settings**.
+The switches are on the **Advanced settings** page.
 
 | Service | Default | Status |
 |---|---|---|
@@ -97,8 +115,7 @@ offers on your network, and has one switch per service under **Advanced settings
 - **Your network can still reach the web page.** Whoever has its password controls the camera
   completely, with or without SSH, so use a strong one.
 - **LAN-only is a setting on the camera.** Anyone with the admin password could turn it off in
-  `/etc/default/lan-only`. The Home page's "doesn't use the internet" is fixed text and
-  would not notice. Blocking the camera at your router gives you a second barrier.
+  `/etc/default/lan-only`. Blocking the camera at your router gives you a second barrier.
 - **No automatic updates.** Don't use Thingino's own updates or images, because they would replace
   this build and its privacy settings.
 - **Old kernel.** The chip's drivers need Linux 3.10, which is one more reason to keep the camera

@@ -340,14 +340,15 @@ index dce178d..f548429 100644
  	fi
  
 diff --git a/package/thingino-webui/files/www/a/navigation.js b/package/thingino-webui/files/www/a/navigation.js
-index 7d002f3..9398a56 100644
+index 7d002f3..25b9224 100644
 --- a/package/thingino-webui/files/www/a/navigation.js
 +++ b/package/thingino-webui/files/www/a/navigation.js
-@@ -107,6 +107,26 @@
+@@ -107,6 +107,27 @@
      );
  
      return [
 +      { type: "link", label: "Home", href: "/home.html" },
++      { type: "link", label: "Advanced", href: "/advanced.html" },
 +      { type: "link", label: "Preview", href: "/preview.html" },
 +      {
 +        type: "dropdown",
@@ -370,7 +371,7 @@ index 7d002f3..9398a56 100644
        {
          type: "dropdown",
          id: "ddInfo",
-@@ -128,31 +148,6 @@
+@@ -128,31 +149,6 @@
            { label: "Diagnostic info", href: "/info-diagnostic.html" },
          ],
        },
@@ -402,7 +403,7 @@ index 7d002f3..9398a56 100644
        {
          type: "dropdown",
          id: "ddHelp",
-@@ -428,7 +423,7 @@
+@@ -428,7 +424,7 @@
      const middleItems = [];
  
      menuItems.forEach((item) => {
@@ -411,7 +412,7 @@ index 7d002f3..9398a56 100644
          previewItems.push(item);
        } else if (item.id === "ddInfo") {
          infoItems.push(item);
-@@ -605,6 +600,26 @@
+@@ -605,6 +601,26 @@
      );
    }
  
@@ -428,7 +429,7 @@ index 7d002f3..9398a56 100644
 +        note.className = "alert alert-info";
 +        note.id = "preview-off";
 +        note.innerHTML =
-+          'Live preview is off. <a class="alert-link" href="/home.html#advanced">Turn it on in Advanced settings</a>';
++          'Live preview is off. <a class="alert-link" href="/advanced.html">Turn it on in Advanced settings</a>';
 +        img.classList.add("d-none");
 +        img.insertAdjacentElement("beforebegin", note);
 +      })
@@ -438,7 +439,7 @@ index 7d002f3..9398a56 100644
    function mountNavigation() {
      const nav = buildNav(menuData);
      const placeholder = $("[data-app-nav]");
-@@ -617,6 +632,7 @@
+@@ -617,6 +633,7 @@
        document.body.insertAdjacentElement("afterbegin", nav);
      }
      highlightActive(nav, globalConfig.activePath);

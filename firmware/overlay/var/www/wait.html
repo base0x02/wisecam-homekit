@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Restarting</title>
+<link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
+</head>
+<body>
+<main class="small">
+  <header><h1>Restarting</h1><p id="text" role="status">This takes about a minute. The page opens again by itself.</p></header>
+  <progress aria-label="Restarting"></progress>
+  <p><a href="/home.html">Try now</a></p>
+</main>
+<script>
+const start = Date.now();
+const moved = location.search === "?moved";
+if (moved) document.getElementById("text").textContent = "The camera is joining the other network. This page opens again by itself if the address stays the same. Make sure this device is on that network too.";
+async function look() {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 4000);
+  try {
+    const r = await fetch("/login.html?" + Date.now(), { method: "HEAD", cache: "no-store", signal: stop.signal });
+    if (r.ok) { location.replace("/home.html"); return; }
+  } catch (e) { /* not back yet */ }
+  clearTimeout(timer);
+  if (Date.now() - start > 180000)
+    document.getElementById("text").textContent = "The camera isn't back yet. Its address may have changed: look for it in your router's list of devices." + (moved ? " If the Wi-Fi password was wrong, hold the SETUP button on the camera for 5 seconds and set up Wi-Fi again." : "");
+  setTimeout(look, 3000);
+}
+setTimeout(look, 15000);
+</script>
+</body>
+</html>

@@ -1,89 +1,126 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>thingino · Home</title>
-  <script src="/a/theme-init.js"></script>
-  <link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
-  <link rel="stylesheet" href="/a/vendor/montserrat.css">
-  <link rel="stylesheet" href="/a/vendor/bootstrap.min.css">
-  <link rel="stylesheet" href="/a/vendor/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/a/main.css">
-  <script src="/a/plugins.js"></script>
-  <style>
-    .wc { max-width: 46rem; margin: 0 auto; }
-    .wc-qr { background: #fff; padding: 12px; border-radius: 12px; display: inline-block; line-height: 0; }
-    .wc-qr svg { width: 180px; height: 180px; }
-    .wc-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.75rem; letter-spacing: .12em; }
-    .wc-row { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start;
-      padding: 1rem 0; border-top: 1px solid var(--bs-border-color); }
-    .wc-row .form-check-input { width: 3rem; height: 1.5rem; margin: 0; cursor: pointer; }
-    .wc summary { cursor: pointer; font-size: 1.25rem; font-weight: 500; }
-    .wc-extra { overflow-wrap: anywhere; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Camera</title>
+<link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
 </head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Camera</h1>
+    <p id="state" role="status">Checking…</p>
+    <button type="button" class="second" id="reload" hidden>Try again</button>
+  </header>
 
-<body id="page-home">
-<nav data-app-nav></nav>
+  <noscript>This page needs JavaScript.</noscript>
 
-<main class="pb-4">
-  <div class="container" style="min-height:80vh">
-    <div class="wc">
-      <div class="card my-3">
-        <div class="card-body">
-          <h2 class="h4">Apple Home</h2>
-          <p class="mb-2" id="wc-hk" role="status">Checking…</p>
-          <div id="wc-pair" class="d-none">
-            <ol class="mb-3">
-              <li>Open the <b>Home</b> app on your iPhone or iPad.</li>
-              <li>Tap <b>+</b>, then <b>Add Accessory</b>.</li>
-              <li>Scan the setup code.</li>
-            </ol>
+  <div id="rows" hidden>
+  <section>
+    <h2>Connection</h2>
+    <div class="panel">
+      <details id="homekit">
+        <summary><b>Apple Home</b><span id="v-homekit"></span></summary>
+        <div class="body" id="hk-body"><p class="note" id="n-homekit" role="status"></p></div>
+      </details>
+
+      <details id="name">
+        <summary><b>Name</b><span id="v-name"></span></summary>
+        <div class="body"><form id="f-name">
+          <label class="field">Camera name
+            <input id="i-name" required maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <small>Letters, digits and hyphens. If you renamed the camera in the Home app, that name stays.</small></label>
+          <p class="note" id="n-name" role="status"></p>
+          <div class="actions"><button>Save</button></div>
+        </form></div>
+      </details>
+
+      <details id="wifi">
+        <summary><b>Wi-Fi</b><span id="v-wifi"></span></summary>
+        <div class="body"><form id="f-wifi">
+          <div class="pair">
+            <label class="field">Network <select id="i-ssid"></select></label>
+            <label class="field" id="l-other" hidden>Network name <input id="i-other" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <label class="field">Wi-Fi password <input id="i-wpass" type="password" required minlength="8" maxlength="63" autocomplete="off"></label>
           </div>
-          <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-primary d-none" id="wc-show" aria-expanded="false">Show setup code</button>
-            <a class="btn btn-outline-secondary" href="/config-homekit.html">HomeKit settings</a>
-          </div>
-          <div id="wc-setup" class="d-none mt-3">
-            <div class="wc-qr" id="wc-qr" role="img" aria-label="HomeKit setup QR code"></div>
-            <div class="wc-code" id="wc-code"></div>
-          </div>
-        </div>
-      </div>
+          <label class="check"><input type="checkbox" data-show="i-wpass">Show password</label>
+          <small>The camera needs a 2.4 GHz network with a password. For a fixed address, use <a href="/config-network.html">network settings</a>.</small>
+          <p class="note" id="n-wifi" role="status"></p>
+          <div class="actions"><button>Save and restart</button><button type="button" class="second" id="b-scan">Look for networks</button></div>
+        </form></div>
+      </details>
 
-      <div class="card mb-3">
-        <div class="card-body">
-          <h2 class="h4">Privacy</h2>
-          <p class="mb-0" id="wc-summary" role="status">Checking…</p>
-        </div>
-      </div>
-
-      <div class="card mb-3">
-        <div class="card-body">
-          <details id="advanced">
-            <summary>Advanced settings</summary>
-            <p class="text-body-secondary mt-2">
-              HomeKit doesn't need any of these. Turn one on only if you use it. Changes happen right away
-              and stay after a restart.
-            </p>
-            <div id="wc-list"></div>
-          </details>
-        </div>
-      </div>
+      <details id="password">
+        <summary><b>Password</b><span>Username root</span></summary>
+        <div class="body"><form id="f-password">
+          <input type="text" name="username" value="root" autocomplete="username" hidden>
+          <div class="pair">
+            <label class="field">New password <input id="i-pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+            <label class="field">Repeat new password <input id="i-pass2" type="password" required maxlength="128" autocomplete="new-password"></label>
+          </div>
+          <label class="check"><input type="checkbox" data-show="i-pass i-pass2">Show password</label>
+          <small>Use at least 8 characters. Whoever has this password controls the camera.</small>
+          <p class="note" id="n-password" role="status"></p>
+          <div class="actions"><button>Change password</button></div>
+        </form></div>
+      </details>
     </div>
+  </section>
+
+  <section>
+    <h2>Camera</h2>
+    <div class="panel">
+      <details id="picture">
+        <summary><b>Picture</b><span id="v-picture"></span></summary>
+        <div class="body">
+          <div class="shot" id="shot"><p class="soft">Taking a picture…</p></div>
+          <div class="actions"><button type="button" id="b-shot">Take a new picture</button></div>
+          <fieldset id="night">
+            <legend>Night vision</legend>
+            <div class="choices">
+              <label class="check"><input type="radio" name="night" value="auto">Automatic</label>
+              <label class="check"><input type="radio" name="night" value="on">Always on</label>
+              <label class="check"><input type="radio" name="night" value="off">Always off</label>
+            </div>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="flip">Turn upside down, for a ceiling mount</label>
+          <p class="note" id="n-picture" role="status"></p>
+        </div>
+      </details>
+
+      <details id="sound">
+        <summary><b>Sound</b><span id="v-sound"></span></summary>
+        <div class="body">
+          <div class="choices">
+            <label class="check"><input type="checkbox" id="mic">Microphone</label>
+            <label class="check"><input type="checkbox" id="speaker">Speaker</label>
+          </div>
+          <small>The speaker lets you talk through the camera, and works only while the microphone is on.</small>
+          <p class="note" id="n-sound" role="status"></p>
+        </div>
+      </details>
+
+      <details id="time">
+        <summary><b>Time zone</b><span id="v-time"></span></summary>
+        <div class="body"><form id="f-time">
+          <label class="field">Time zone <select id="i-time"></select></label>
+          <p class="note" id="n-time" role="status"></p>
+          <div class="actions"><button>Save</button><button type="button" class="second" id="b-here" hidden></button></div>
+        </form></div>
+      </details>
+    </div>
+  </section>
   </div>
+
+  <nav class="foot">
+    <a href="/advanced.html"><b>Advanced settings</b></a>
+    <button type="button" class="text" id="restart">Restart camera</button>
+    <a href="/x/logout.cgi">Log out</a>
+  </nav>
 </main>
-
-<footer data-app-footer></footer>
-
-<script src="/a/vendor/bootstrap.bundle.min.js"></script>
-<script src="/a/main.js"></script>
-<script src="/a/runtime-config.js"></script>
-<script src="/a/control-bar.js"></script>
-<script src="/a/navigation.js"></script>
-<script src="/a/footer.js"></script>
-<script src="/a/vendor/qrcode.js"></script>
+<script src="/a/wisecam.js"></script>
 <script src="/a/home.js"></script>
 </body>
 </html>

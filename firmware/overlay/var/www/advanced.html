@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Advanced settings</title>
+<link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
+</head>
+<body>
+<main class="wide">
+  <header>
+    <p><a href="/home.html">Back to settings</a></p><br>
+    <h1>Advanced settings</h1>
+    <p>HomeKit works without anything on this page.</p>
+  </header>
+
+  <section>
+    <h2>Other ways to reach the camera</h2>
+    <p class="note" id="n-list" role="status">Checking…</p>
+    <div class="panel" id="list" hidden></div>
+  </section>
+
+  <div class="links">
+    <section>
+      <h2>Picture and sound</h2>
+      <ul>
+        <li><a href="/streamer-image.html">Image quality</a><small>Brightness, contrast, white balance</small></li>
+        <li><a href="/streamer-osd.html">Text on the picture</a><small>Time, name and logo</small></li>
+        <li><a href="/streamer-main.html">Main video</a><small>Size, frame rate and quality</small></li>
+        <li><a href="/streamer-substream.html">Small video</a><small>The same, for the smaller picture</small></li>
+        <li><a href="/config-audio.html">Sound details</a><small>Volume, noise reduction, format</small></li>
+        <li><a href="/config-photosensing.html">Night vision details</a><small>When it switches, and which lights</small></li>
+        <li><a href="/config-privacy.html">Privacy screen</a><small>Cover the video</small></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Recording</h2>
+      <ul>
+        <li><a href="/tool-sdcard.html">SD card</a><small>Space, format and contents</small></li>
+        <li><a href="/tool-timelapse.html">Timelapse</a><small>One picture every so often</small></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Network and time</h2>
+      <ul>
+        <li><a href="/config-network.html">Network</a><small>Fixed address, router and DNS</small></li>
+        <li><a href="/config-time.html">Time servers</a><small>Where the clock comes from</small></li>
+        <li><a href="/config-syslog.html">Remote logging</a><small>Send logs to your own server</small></li>
+        <li><a href="/tool-ping-trace.html">Network test</a><small>Check what the camera can reach</small></li>
+      </ul>
+    </section>
+    <section>
+      <h2>System</h2>
+      <ul>
+        <li><a href="/config-homekit.html">HomeKit</a><small>New setup code, formats, restart</small></li>
+        <li><a href="/info.html?status">Status and logs</a><small>Memory, storage and messages</small></li>
+        <li><a href="/tool-file-manager.html">Files</a><small>Browse and edit files</small></li>
+        <li><a href="/config-gpio.html">Hardware pins</a><small>Lights and switches</small></li>
+        <li><a href="/config-webui.html">Web page</a><small>Theme and login options</small></li>
+        <li><a href="/reset.html">Reset</a><small>Erase settings and start over</small></li>
+      </ul>
+    </section>
+  </div>
+  <p class="soft"><small>These detailed pages come from Thingino, the free camera firmware WiseCam is built on. Change them while nobody is watching in the Home app, or a lower picture quality can be saved.</small></p>
+</main>
+<script src="/a/wisecam.js"></script>
+<script src="/a/advanced.js"></script>
+</body>
+</html>

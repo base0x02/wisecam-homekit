@@ -1,0 +1,147 @@
+#!/bin/sh
+# WiseCam: the everyday settings on the camera's Home page.
+#
+# Each change touches only its own setting. "raptorctl config set" edits one
+# key in raptor.conf. "raptorctl config save" is never used here: it would also
+# store the temporary picture quality HomeKit asks for while someone watches.
+#
+#   wisecam-settings status                 JSON for the web page
+#   wisecam-settings set flip on|off        turn the picture upside down
+#   wisecam-settings set night auto|on|off  night vision
+#   wisecam-settings set mic on|off         restarts video for a short while
+#   wisecam-settings set speaker on|off     restarts video for a short while
+#   wisecam-settings set name <name>        letters, digits and hyphens
+#   wisecam-settings set wifi <ssid>        password on stdin; used after a restart
+#   wisecam-settings set password           password on stdin
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CONF=/etc/raptor.conf
+WPA=/etc/wpa_supplicant.conf
+STORE=/etc/homekit/store
+BUSY=/run/wisecam-video-restart
+
+die() { echo "$1" >&2; exit 1; }
+
+# One value from raptor.conf. The last one counts, as in the video programs.
+conf() { # <section> <key> <default>
+	v=$(awk -v s="$1" -v k="$2" '
+		/^[ \t]*\[/ { t = $0; gsub(/[][ \t\r]/, "", t); next }
+		t == s {
+			l = $0; sub(/[;#].*/, "", l); n = index(l, "="); if (!n) next
+			a = substr(l, 1, n - 1); b = substr(l, n + 1)
+			gsub(/[ \t]/, "", a); gsub(/[ \t\r"]/, "", b)
+			if (a == k) v = b
+		}
+		END { print v }' "$CONF" 2>/dev/null)
+	echo "${v:-$3}"
+}
+put() { raptorctl config set "$1" "$2" "$3" >/dev/null 2>&1 || die "The camera couldn't save this setting."; }
+
+yes() { case "$1" in 1 | true | yes | on) return 0 ;; *) return 1 ;; esac; }
+bool() { "$@" >/dev/null 2>&1 && printf true || printf false; }
+esc() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+onoff() { case "$1" in on) echo "$2" ;; off) echo "$3" ;; *) die "Choose on or off." ;; esac; }
+
+busy() {
+	[ -f "$BUSY" ] || return 1
+	kill -0 "$(cat "$BUSY")" 2>/dev/null
+}
+
+# The microphone and speaker are read only when the video programs start.
+restart_video() {
+	pidof rvd >/dev/null || return 0
+	# shellcheck disable=SC2016
+	setsid sh -c 'echo $$ >"$0"; /etc/init.d/S31raptor restart; rm -f "$0"' "$BUSY" </dev/null >/dev/null 2>&1 &
+	i=0
+	while [ ! -f "$BUSY" ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+}
+
+wpa() { sed -n "s/^[[:space:]]*$1=//p" "$WPA" 2>/dev/null | head -n 1; }
+
+status() {
+	ssid=$(wpa ssid)
+	ssid=${ssid#\"}
+	signal=$(iwconfig wlan0 2>/dev/null | sed -n 's/.*Signal level[=:] *\(-[0-9]*\) *dBm.*/\1/p' | head -n 1)
+	flip=false
+	[ "$(conf image hflip 0)$(conf image vflip 0)" = 11 ] && flip=true
+	case "$(conf ircut mode auto)" in night) night=on ;; day) night=off ;; *) night=auto ;; esac
+	set -- "$STORE"/A0.*
+	[ -e "$1" ] && paired=true || paired=false
+	printf '{"name":"%s","ssid":"%s","signal":%s,"timezone":"%s",' \
+		"$(esc "$(hostname)")" "$(esc "${ssid%\"}")" "${signal:-null}" "$(esc "$(cat /etc/timezone 2>/dev/null)")"
+	printf '"flip":%s,"night":"%s","mic":%s,"speaker":%s,"busy":%s,' \
+		"$flip" "$night" "$(bool yes "$(conf audio enabled true)")" \
+		"$(bool yes "$(conf audio ao_enabled false)")" "$(bool busy)"
+	printf '"homekit":{"running":%s,"paired":%s}}\n' "$(bool pidof rhkd)" "$paired"
+}
+
+set_name() {
+	printf '%s' "$1" | grep -qE '^[A-Za-z0-9]([A-Za-z0-9-]{0,30}[A-Za-z0-9])?$' && [ "$(printf '%s' "$1" | wc -l)" = 0 ] ||
+		die "Use 1 to 32 letters, digits and hyphens. A hyphen can't be first or last."
+	[ "$1" != "$(cat /etc/hostname 2>/dev/null)" ] || return 0
+	echo "$1" >/etc/hostname || die "The camera couldn't save the name."
+	if grep -q '^127\.0\.1\.1' /etc/hosts; then
+		sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$1/" /etc/hosts
+	else
+		printf '127.0.1.1\t%s\n' "$1" >>/etc/hosts
+	fi
+	hostname "$1"
+	/etc/init.d/S50mdnsd restart >/dev/null 2>&1
+	return 0
+}
+
+set_wifi() {
+	IFS= read -r pass
+	[ -n "$1" ] || die "Choose a network."
+	case "$1" in *\"* | *\\*) die "This network name has a quote mark or backslash, which the camera can't use." ;; esac
+	[ "$(printf '%s' "$1" | tr -d '\000-\037' | wc -c)" = "$(printf '%s' "$1" | wc -c)" ] || die "This network name can't be used."
+	[ "$(printf '%s' "$1" | wc -c)" -le 32 ] || die "This network name is too long."
+	n=$(printf '%s' "$pass" | wc -c)
+	[ "$n" -ge 8 ] && [ "$n" -le 63 ] || die "A Wi-Fi password has 8 to 63 characters."
+	# Keep a lock to one access point only while the network stays the same.
+	lock=
+	[ "$(wpa ssid)" = "\"$1\"" ] && lock=$(wpa bssid)
+	cp "$WPA" /tmp/wpa.old 2>/dev/null
+	if ! wlan configure "$1" "$pass" $lock >/dev/null 2>&1; then
+		[ -f /tmp/wpa.old ] && cat /tmp/wpa.old >"$WPA"
+		rm -f /tmp/wpa.old
+		die "The camera couldn't save the Wi-Fi settings."
+	fi
+	rm -f /tmp/wpa.old
+}
+
+set_password() {
+	IFS= read -r pass
+	n=$(printf '%s' "$pass" | wc -c)
+	[ "$n" -ge 8 ] || die "Use at least 8 characters."
+	[ "$n" -le 128 ] || die "Use at most 128 characters."
+	printf 'root:%s\n' "$pass" | chpasswd -c sha512 >/dev/null 2>&1 || die "The camera couldn't save the password."
+}
+
+case "$1 $2" in
+	"status ") status ;;
+	"set flip")
+		v=$(onoff "$3" 1 0) || exit 1
+		put image hflip "$v"
+		put image vflip "$v"
+		raptorctl rvd set-hflip "$v" >/dev/null 2>&1 && raptorctl rvd set-vflip "$v" >/dev/null 2>&1 ||
+			die "Saved, but the picture didn't change yet. Restart the camera to use it."
+		;;
+	"set night")
+		case "$3" in auto) v=auto ;; on) v=night ;; off) v=day ;; *) die "Choose auto, on or off." ;; esac
+		put ircut mode "$v"
+		/usr/sbin/daynight "$v" >/dev/null 2>&1 ||
+			die "Saved, but night vision didn't change yet. Restart the camera to use it."
+		;;
+	"set mic" | "set speaker")
+		v=$(onoff "$3" true false) || exit 1
+		! busy || die "Video is still restarting. Try again in a moment."
+		[ "$2" = mic ] && k=enabled || k=ao_enabled
+		put audio $k "$v"
+		restart_video
+		;;
+	"set name") set_name "$3" ;;
+	"set wifi") set_wifi "$3" ;;
+	"set password") set_password ;;
+	*) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
+esac

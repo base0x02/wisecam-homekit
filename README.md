@@ -37,7 +37,7 @@ The result is `firmware/dist/wisecam-homekit-<version>-build<n>-sd.img`. Each ru
    Wi-Fi and a strong password.
 4. **Copy the `WYZE_BACKUP_…` folder off the card and keep it.** It is your way back, and it is
    unique to that camera.
-5. Open the camera's web page. Its Home page shows the code for adding it in the Home app.
+5. Open the camera's web page. Open **Apple Home** there for the code to add it in the Home app.
 6. Everything except HomeKit and the web page is off. Turn on live preview, RTSP, ONVIF or SSH
    under **Advanced settings** if you need them.
 
@@ -66,6 +66,6 @@ alone on an SD card, insert it and power on.
 |---|---|
 | `local.fragment`, `raptor.config` | Which programs are built in, and the video settings |
 | `thingino-lan-only.patch` | Changes to Thingino's network scripts and web pages |
-| `overlay/` | LAN-only settings, the random stream password, the Home page and its service switches (`wisecam-services`) |
+| `overlay/` | LAN-only settings, the random stream password, the web pages, the everyday settings (`wisecam-settings`) and the service switches (`wisecam-services`) |
 | `verify.sh`, `check_env.py` | Checks on the finished images |
 | `set_bootloader.py`, `make_sd_image.py` | Assemble the image and the SD card file |
