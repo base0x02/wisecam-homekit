@@ -1,3 +1,15 @@
+diff --git a/overlay/etc/cfg-backup.list b/overlay/etc/cfg-backup.list
+index 5d43b30..9b6f52f 100644
+--- a/overlay/etc/cfg-backup.list
++++ b/overlay/etc/cfg-backup.list
+@@ -29,6 +29,7 @@
+ /etc/timps.conf
+ /etc/onvif.json
+ /etc/raptor.conf
++/etc/wisecam-services.conf
+ 
+ # System identity
+ /etc/hostname
 diff --git a/overlay/etc/default/ntp.conf b/overlay/etc/default/ntp.conf
 index bc16154..e69de29 100644
 --- a/overlay/etc/default/ntp.conf
@@ -13,6 +25,40 @@ index 8208aef..a0c8480 100644
 -nameserver 8.8.8.8
 -nameserver 1.1.1.1
 +# WiseCam: no public DNS servers. LAN-only mode uses no DNS at all.
+diff --git a/overlay/etc/init.d/S50dropbear b/overlay/etc/init.d/S50dropbear
+index 6ad2315..8e0361a 100755
+--- a/overlay/etc/init.d/S50dropbear
++++ b/overlay/etc/init.d/S50dropbear
+@@ -22,6 +22,7 @@ stop_daemon() {
+ }
+ 
+ start() {
++	/usr/sbin/wisecam-services allowed ssh || { echo "SSH is off (WiseCam Home page)"; return 0; }
+ 	echo -c 15 "Starting dropbear sshd"
+ 
+ 	# Keep the restrictive umask inside the key generation. Otherwise the
+diff --git a/overlay/etc/init.d/S50mdnsd b/overlay/etc/init.d/S50mdnsd
+index eda340f..d291790 100755
+--- a/overlay/etc/init.d/S50mdnsd
++++ b/overlay/etc/init.d/S50mdnsd
+@@ -271,6 +271,9 @@ primary_mac() {
+ }
+ 
+ generate_thingino_service() {
++	# Announce only the services that are on, see wisecam-services
++	[ -x /usr/sbin/wisecam-services ] && return 0
++
+ 	local http_listen http_port model build streamer mac
+ 
+ 	http_listen="$UHTTPD_HTTP_LISTEN_DEFAULT"
+@@ -324,6 +327,7 @@ start() {
+ 	generate_web_services
+ 	generate_thingino_service
+ 	generate_rtsp_services
++	/usr/sbin/wisecam-services adverts
+ 
+ 	# In AP/portal mode announce only on a non-local interface so phones
+ 	# on the AP don't get a captive-portal login prompt.  In client mode
 diff --git a/overlay/usr/share/udhcpc/default.script b/overlay/usr/share/udhcpc/default.script
 index b642810..f868700 100755
 --- a/overlay/usr/share/udhcpc/default.script
@@ -75,6 +121,19 @@ index 243ae06..e096b60 100755
  		[ -n "$ntpsrv" ] && timectl set-ntp --source dhcp "$ntpsrv"
  		;;
  	rebound)
+diff --git a/package/thingino-button/files/thingino-button.conf b/package/thingino-button/files/thingino-button.conf
+index 04925aa..a24dfeb 100644
+--- a/package/thingino-button/files/thingino-button.conf
++++ b/package/thingino-button/files/thingino-button.conf
+@@ -17,7 +17,7 @@ DEVICE=auto
+ KEY_ENTER TIMED_FIRE 0.1 play /usr/share/sounds/chime_3.opus
+ KEY_ENTER TIMED 0.1 tell %ip
+ KEY_ENTER TIMED_FIRE 5 play /usr/share/sounds/chime_1.opus
+-KEY_ENTER TIMED 5 /sbin/wlan reset;reboot
++KEY_ENTER TIMED 5 /sbin/wlan reset;/usr/sbin/wisecam-services recover;reboot
+ KEY_ENTER TIMED_FIRE 20 play /usr/share/sounds/chime_2.opus
+ KEY_ENTER TIMED 20 firstboot -f
+ 
 diff --git a/package/thingino-kopt/files/odhcp6c b/package/thingino-kopt/files/odhcp6c
 index 5e324ab..472b810 100644
 --- a/package/thingino-kopt/files/odhcp6c
@@ -94,6 +153,71 @@ index 5e324ab..472b810 100644
  if [ "true" != "$IF_DHCP_V6_ENABLED" ]; then
  	echo -c 160 -e "DHCPv6 disabled on $IFACE" >&2
  	exit 0
+diff --git a/package/thingino-onvif/files/S97onvif_notify b/package/thingino-onvif/files/S97onvif_notify
+index 68248a1..59fd16d 100644
+--- a/package/thingino-onvif/files/S97onvif_notify
++++ b/package/thingino-onvif/files/S97onvif_notify
+@@ -59,6 +59,7 @@ stop_daemon() {
+ }
+ 
+ start() {
++	/usr/sbin/wisecam-services allowed onvif || { echo "ONVIF is off (WiseCam Home page)"; return 0; }
+ 	log -c 15 "Starting ONVIF Notify service"
+ 	ensure_snapshot_key
+ 
+diff --git a/package/thingino-raptor/files/S96onvif_discovery b/package/thingino-raptor/files/S96onvif_discovery
+index 82520e8..62025ed 100644
+--- a/package/thingino-raptor/files/S96onvif_discovery
++++ b/package/thingino-raptor/files/S96onvif_discovery
+@@ -155,6 +155,7 @@ stop_daemon() {
+ iface="$(iface_default)"
+ 
+ start() {
++	/usr/sbin/wisecam-services allowed onvif || { echo "ONVIF is off (WiseCam Home page)"; return 0; }
+ 	echo -c 15 "Starting ONVIF discovery"
+ 
+ 	if [ -f "$PORTAL_MODE_FLAG" ]; then
+@@ -162,7 +163,8 @@ start() {
+ 		exit 1
+ 	fi
+ 
+-	if ! is_gateway_reachable; then
++	# LAN-only cameras have no gateway on purpose
++	if ! grep -qx LAN_ONLY=true /etc/default/lan-only && ! is_gateway_reachable; then
+ 		echo -c 160 -e "Disabled" >&2
+ 		exit 1
+ 	fi
+diff --git a/package/thingino-raptor/files/raptor.webui.json b/package/thingino-raptor/files/raptor.webui.json
+index 4a9a125..3e967dd 100644
+--- a/package/thingino-raptor/files/raptor.webui.json
++++ b/package/thingino-raptor/files/raptor.webui.json
+@@ -36,7 +36,7 @@
+           "href": "/streamer-image.html"
+         },
+         {
+-          "label": "RTSP Main stream",
++          "label": "Main stream",
+           "href": "/streamer-main.html"
+         },
+         {
+@@ -44,7 +44,7 @@
+           "href": "/streamer-osd.html"
+         },
+         {
+-          "label": "RTSP Substream",
++          "label": "Second stream",
+           "href": "/streamer-substream.html"
+         },
+         {
+@@ -71,7 +71,7 @@
+       ]
+     },
+     {
+-      "section": "ddServices",
++      "section": "ddStreamer",
+       "position": "append",
+       "items": [
+         {
 diff --git a/package/thingino-raptor/files/www/a/preview.js b/package/thingino-raptor/files/www/a/preview.js
 index f0c970b..1510850 100644
 --- a/package/thingino-raptor/files/www/a/preview.js
@@ -172,6 +296,156 @@ index 8b907e7..833ac18 100644
  
  # Raptor's copy of the imaging script, installed over thingino-webui's for the
  # same reason as preview.html above. The noise-reduction fields are left to
+diff --git a/package/thingino-rhkd/files/homekit.webui.json b/package/thingino-rhkd/files/homekit.webui.json
+index 4704ecb..54e8cab 100644
+--- a/package/thingino-rhkd/files/homekit.webui.json
++++ b/package/thingino-rhkd/files/homekit.webui.json
+@@ -4,8 +4,8 @@
+   "apiVersion": 1,
+   "nav": [
+     {
+-      "section": "ddServices",
+-      "position": "after:Home Assistant",
++      "section": "ddSettings",
++      "position": "prepend",
+       "items": [
+         {
+           "label": "HomeKit",
+diff --git a/package/thingino-rhkd/thingino-rhkd.mk b/package/thingino-rhkd/thingino-rhkd.mk
+index d0db22f..26cf3f3 100644
+--- a/package/thingino-rhkd/thingino-rhkd.mk
++++ b/package/thingino-rhkd/thingino-rhkd.mk
+@@ -83,6 +83,8 @@ THINGINO_RHKD_DEPENDENCIES += thingino-webui
+ define THINGINO_RHKD_INSTALL_WWW_CMDS
+ 	$(INSTALL) -D -m 0644 $(@D)/files/var/www/config-homekit.html $(TARGET_DIR)/var/www/config-homekit.html
+ 	$(INSTALL) -D -m 0644 $(@D)/files/var/www/a/config-homekit.js $(TARGET_DIR)/var/www/a/config-homekit.js
++	$(SED) 's/addEventListener("click", () => {$$/addEventListener("click", async () => {/' \
++		-e 's/if (!confirm(/if (!await confirm(/' $(TARGET_DIR)/var/www/a/config-homekit.js
+ 	$(INSTALL) -D -m 0644 $(@D)/files/var/www/a/vendor/qrcode.js $(TARGET_DIR)/var/www/a/vendor/qrcode.js
+ 	$(INSTALL) -D -m 0755 $(@D)/files/var/www/x/json-homekit.cgi $(TARGET_DIR)/var/www/x/json-homekit.cgi
+ 	$(INSTALL) -D -m 0644 $(THINGINO_RHKD_PKGDIR)/files/homekit.webui.json \
+diff --git a/package/thingino-uhttpd/files/S60uhttpd b/package/thingino-uhttpd/files/S60uhttpd
+index dce178d..f548429 100644
+--- a/package/thingino-uhttpd/files/S60uhttpd
++++ b/package/thingino-uhttpd/files/S60uhttpd
+@@ -136,6 +136,10 @@ start() {
+ 			return 1
+ 		fi
+ 	else
++		if [ "$(/usr/sbin/wisecam-services wanted web)" = off ]; then
++			echo "The web page is off (hold SETUP for 5 seconds to get it back)"
++			return 0
++		fi
+ 		echo -c 15 "Starting uhttpd"
+ 	fi
+ 
+diff --git a/package/thingino-webui/files/www/a/navigation.js b/package/thingino-webui/files/www/a/navigation.js
+index 7d002f3..9398a56 100644
+--- a/package/thingino-webui/files/www/a/navigation.js
++++ b/package/thingino-webui/files/www/a/navigation.js
+@@ -107,6 +107,26 @@
+     );
+ 
+     return [
++      { type: "link", label: "Home", href: "/home.html" },
++      { type: "link", label: "Preview", href: "/preview.html" },
++      {
++        type: "dropdown",
++        id: "ddSettings",
++        label: "Settings",
++        items: settingsItems,
++      },
++      {
++        type: "dropdown",
++        id: "ddTools",
++        label: "Tools",
++        items: toolsItems,
++      },
++      {
++        type: "dropdown",
++        id: "ddStreamer",
++        label: "Video",
++        items: [],
++      },
+       {
+         type: "dropdown",
+         id: "ddInfo",
+@@ -128,31 +148,6 @@
+           { label: "Diagnostic info", href: "/info-diagnostic.html" },
+         ],
+       },
+-      {
+-        type: "dropdown",
+-        id: "ddSettings",
+-        label: "Settings",
+-        items: settingsItems,
+-      },
+-      {
+-        type: "dropdown",
+-        id: "ddTools",
+-        label: "Tools",
+-        items: toolsItems,
+-      },
+-      {
+-        type: "dropdown",
+-        id: "ddServices",
+-        label: "Services",
+-        items: [{ label: "Home Assistant", href: "/config-ha.html" }],
+-      },
+-      {
+-        type: "dropdown",
+-        id: "ddStreamer",
+-        label: "Streamer",
+-        items: [],
+-      },
+-      { type: "link", label: "Preview", href: "/preview.html" },
+       {
+         type: "dropdown",
+         id: "ddHelp",
+@@ -428,7 +423,7 @@
+     const middleItems = [];
+ 
+     menuItems.forEach((item) => {
+-      if (item.type === "link" && item.label === "Preview") {
++      if (item.type === "link") {
+         previewItems.push(item);
+       } else if (item.id === "ddInfo") {
+         infoItems.push(item);
+@@ -605,6 +600,26 @@
+     );
+   }
+ 
++  // Live video in web pages is a service that is off by default. Say so,
++  // instead of showing a broken picture.
++  function explainPreviewOff() {
++    const img = document.getElementById("preview");
++    if (!img || typeof fetch !== "function") return;
++    fetch("/x/json-services.cgi", { headers: { Accept: "application/json" } })
++      .then((response) => (response.ok ? response.json() : null))
++      .then((data) => {
++        if (!data || !data.preview || data.preview.running) return;
++        const note = document.createElement("div");
++        note.className = "alert alert-info";
++        note.id = "preview-off";
++        note.innerHTML =
++          'Live preview is off. <a class="alert-link" href="/home.html#advanced">Turn it on in Advanced settings</a>';
++        img.classList.add("d-none");
++        img.insertAdjacentElement("beforebegin", note);
++      })
++      .catch(() => {});
++  }
++
+   function mountNavigation() {
+     const nav = buildNav(menuData);
+     const placeholder = $("[data-app-nav]");
+@@ -617,6 +632,7 @@
+       document.body.insertAdjacentElement("afterbegin", nav);
+     }
+     highlightActive(nav, globalConfig.activePath);
++    explainPreviewOff();
+     ensureControlBarScript();
+     ensureRouterScript();
+   }
 diff --git a/package/thingino-webui/files/www/config-network.html b/package/thingino-webui/files/www/config-network.html
 index 30717e8..2433fd4 100644
 --- a/package/thingino-webui/files/www/config-network.html
@@ -190,6 +464,32 @@ index 30717e8..2433fd4 100644
                </div>
                <div class="col">
                  <h4>Wi-Fi Configuration</h4>
+diff --git a/package/thingino-webui/files/www/index.cgi b/package/thingino-webui/files/www/index.cgi
+index d356ea1..fd315b9 100755
+--- a/package/thingino-webui/files/www/index.cgi
++++ b/package/thingino-webui/files/www/index.cgi
+@@ -9,7 +9,7 @@ session_id=$(get_session_from_cookie)
+ if [ -n "$session_id" ] && validate_session "$session_id"; then
+ 	# Authenticated - redirect to main app
+ 	printf "Status: 302 Found\r\n"
+-	printf "Location: /preview.html\r\n"
++	printf "Location: /home.html\r\n"
+ 	printf "\r\n"
+ else
+ 	# Not authenticated - redirect to login
+diff --git a/package/thingino-webui/files/www/index.html b/package/thingino-webui/files/www/index.html
+index 0953cb7..b0d3528 100644
+--- a/package/thingino-webui/files/www/index.html
++++ b/package/thingino-webui/files/www/index.html
+@@ -2,7 +2,7 @@
+ <html lang="en" data-bs-theme="dark">
+ <head>
+ <meta charset="utf-8">
+-<meta content="0;url=/preview.html" http-equiv="refresh">
++<meta content="0;url=/home.html" http-equiv="refresh">
+ <meta content="no-store" name="cache-control">
+ <title>thingino</title>
+ </head>
 diff --git a/package/thingino-webui/files/www/preview.html b/package/thingino-webui/files/www/preview.html
 index d419617..3c5f916 100644
 --- a/package/thingino-webui/files/www/preview.html

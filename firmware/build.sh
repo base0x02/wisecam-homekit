@@ -24,7 +24,7 @@ fi
 cd /build/thingino
 [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { git fetch origin "$COMMIT"; git checkout -f "$COMMIT"; }
 git submodule update --init --depth 1
-git checkout -q -- overlay configs scripts Makefile.utils package/thingino-kopt/files package/thingino-webui/files package/thingino-raptor
+git checkout -q -- overlay configs scripts Makefile.utils package
 git clean -fdq overlay configs user
 git apply /fw/thingino-lan-only.patch
 # Bootloader: the 2013.07 U-Boot that stable Thingino ships on this camera, not the

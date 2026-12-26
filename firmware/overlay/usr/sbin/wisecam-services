@@ -1,0 +1,190 @@
+#!/bin/sh
+# WiseCam: which services this camera offers on the network.
+#
+# HomeKit is always on. Everything else is off unless the owner turns it on,
+# except the web page, which holds the switches. The choices live in one file;
+# a service that is not listed there has its default. Each service's own start
+# script asks this one before it starts, so a choice also holds after a reboot.
+#
+#   wisecam-services status              JSON for the web page
+#   wisecam-services wanted <name>       prints on or off
+#   wisecam-services allowed <name>      exit status 0 if it is on
+#   wisecam-services set <name> on|off   save the choice and act on it now
+#   wisecam-services apply               at boot, before the services start
+#   wisecam-services adverts             announce only what is on
+#   wisecam-services recover             turn the web page back on (SETUP button)
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+STATE=/etc/wisecam-services.conf
+CONF=/etc/raptor.conf
+WATCH=/var/run/rss/watch.pid
+ONVIF_WWW=/var/www/onvif
+EMPTY=/run/wisecam-empty
+
+known() { case "$1" in preview | rtsp | onvif | ssh | web) return 0 ;; *) return 1 ;; esac; }
+
+wanted() {
+	v=$(sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -n 1)
+	case "$v" in on | off) echo "$v"; return ;; esac
+	[ "$1" = web ] && echo on || echo off
+}
+
+allowed() { [ "$(wanted "$1")" = on ]; }
+
+save() {
+	{
+		echo "# WiseCam services. Change these on the camera's Home page."
+		grep -v -e "^$1=" -e '^#' "$STATE" 2>/dev/null
+		[ -z "$2" ] || echo "$1=$2"
+	} >"$STATE.new" && mv "$STATE.new" "$STATE"
+}
+
+conf_get() { raptorctl config get "$1" "$2" 2>/dev/null | tr -d '\r\n'; }
+
+conf_sync() { # <section> <name>
+	allowed "$2" && v=true || v=false
+	[ "$(conf_get "$1" enabled)" = "$v" ] || raptorctl config set "$1" enabled "$v" >/dev/null
+}
+
+raptor() {
+	[ -f "$CONF" ] || return 0
+	conf_sync http preview
+	conf_sync rtsp rtsp
+}
+
+# The web server also answers ONVIF. When ONVIF is off, cover its folder.
+onvif_covered() { grep -q " $ONVIF_WWW " /proc/mounts; }
+onvif_www() {
+	if allowed onvif; then
+		while onvif_covered; do umount -l "$ONVIF_WWW" || break; done
+	elif [ -d "$ONVIF_WWW" ] && ! onvif_covered; then
+		mkdir -p "$EMPTY" && mount -o bind "$EMPTY" "$ONVIF_WWW" ||
+			logger -t wisecam "could not cover $ONVIF_WWW: ONVIF still answers"
+	fi
+}
+
+adverts() {
+	[ ! -e /etc/mdns.d/http.service ] || rm -f /etc/mdns.d/http.service
+	[ ! -e /etc/mdns.d/https.service ] || rm -f /etc/mdns.d/https.service
+	[ ! -e /etc/mdns.d/thingino.service ] || rm -f /etc/mdns.d/thingino.service
+	if allowed ssh; then
+		mkdir -p /etc/mdns.d
+		printf 'type _ssh._tcp\nport 22\n' >/etc/mdns.d/ssh.service
+	elif [ -e /etc/mdns.d/ssh.service ]; then
+		rm -f /etc/mdns.d/ssh.service
+	fi
+}
+
+announce() { /etc/init.d/S50mdnsd restart; }
+
+# Raptor restarts any of its programs that stops. Tell it which ones to expect.
+rewatch() { # add|drop <program>
+	pid=$(cat "$WATCH" 2>/dev/null)
+	[ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] || return 0
+	list=" $(tr '\0' ' ' <"/proc/$pid/cmdline" | sed 's/.* watch//') "
+	list=$(echo "$list" | sed "s/ $2 / /")
+	[ "$1" = add ] && list="$list $2"
+	start-stop-daemon -K -q -p "$WATCH"
+	rm -f /var/run/rss/watch.pid
+	# shellcheck disable=SC2086
+	start-stop-daemon -S -b -m -p "$WATCH" -x /bin/sh -- /etc/init.d/S31raptor watch $list
+}
+
+raptor_start() {
+	pidof "$1" >/dev/null || start-stop-daemon -S -b -x "/usr/bin/$1" -- -c "$CONF"
+	sleep 1
+	rewatch add "$1"
+}
+
+raptor_stop() {
+	rewatch drop "$1"
+	killall "$1" 2>/dev/null
+	i=0
+	while pidof "$1" >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+	killall -9 "$1" 2>/dev/null
+}
+
+act() { # <name>: make what is running match the choice
+	case "$1" in
+		preview)
+			raptor
+			if allowed preview; then raptor_start rhd; else raptor_stop rhd; fi
+			;;
+		rtsp)
+			raptor
+			if allowed rtsp; then raptor_start rsd; else raptor_stop rsd; fi
+			announce
+			;;
+		onvif)
+			onvif_www
+			if allowed onvif; then
+				/etc/init.d/S97onvif_notify start
+				/etc/init.d/S96onvif_discovery start
+			else
+				/etc/init.d/S96onvif_discovery stop
+				/etc/init.d/S97onvif_notify stop
+			fi
+			;;
+		ssh)
+			announce
+			if allowed ssh; then
+				[ -x /etc/init.d/S30dropbear ] || chmod a+x /etc/init.d/S30dropbear
+				listening 22 || /etc/init.d/S30dropbear start
+			else
+				sh /etc/init.d/S30dropbear stop
+				killall dropbear # open sessions too
+			fi
+			;;
+		web)
+			if allowed web; then /etc/init.d/S60uhttpd start; else /etc/init.d/S60uhttpd stop; fi
+			;;
+	esac
+}
+
+choose() {
+	[ "$(wanted "$1")" = "$2" ] || save "$1" "$2" || exit 1
+	act "$1" >/dev/null 2>&1 9>&-
+	return 0 # status reports what is really running
+}
+
+listening() { netstat -ltn 2>/dev/null | grep -q "[:.]$1 "; }
+bool() { "$@" >/dev/null 2>&1 && printf true || printf false; }
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+status() {
+	printf '{"preview":{"on":%s,"running":%s},' "$(bool allowed preview)" "$(bool pidof rhd)"
+	printf '"rtsp":{"on":%s,"running":%s' "$(bool allowed rtsp)" "$(bool pidof rsd)"
+	if allowed rtsp; then
+		port=$(conf_get rtsp port)
+		main=$(conf_get rtsp endpoint_main)
+		printf ',"port":"%s","path":"%s","username":"%s","password":"%s"' \
+			"$(esc "${port:-554}")" "$(esc "${main:-stream0}")" \
+			"$(esc "$(conf_get rtsp username)")" "$(esc "$(conf_get rtsp password)")"
+	fi
+	onvif_covered && o=false || o=true
+	printf '},"onvif":{"on":%s,"running":%s},' "$(bool allowed onvif)" "$o"
+	printf '"ssh":{"on":%s,"running":%s},' "$(bool allowed ssh)" "$(bool listening 22)"
+	printf '"web":{"on":%s,"running":%s}}\n' "$(bool allowed web)" "$(bool pidof uhttpd)"
+}
+
+usage() { sed -n 's/^#   //p' "$0" >&2; exit 2; }
+
+case "$1" in
+	status) status ;;
+	wanted) known "$2" || usage; wanted "$2" ;;
+	allowed) known "$2" || usage; allowed "$2" ;;
+	apply) raptor; onvif_www ;;
+	adverts) adverts ;;
+	recover) save web "" ;;
+	set)
+		known "$2" || usage
+		case "$3" in on | off) ;; *) usage ;; esac
+		exec 9>/run/wisecam-services.lock
+		flock 9
+		# ONVIF only points at the RTSP video, so it needs RTSP.
+		[ "$2 $3" = "onvif on" ] && choose rtsp on
+		[ "$2 $3" = "rtsp off" ] && choose onvif off
+		choose "$2" "$3"
+		;;
+	*) usage ;;
+esac

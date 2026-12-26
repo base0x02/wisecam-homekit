@@ -37,7 +37,23 @@ The result is `firmware/dist/wisecam-homekit-<version>-build<n>-sd.img`. Each ru
    Wi-Fi and a strong password.
 4. **Copy the `WYZE_BACKUP_…` folder off the card and keep it.** It is your way back, and it is
    unique to that camera.
-5. Open the camera's web page and use the code on the HomeKit page to add it in the Home app.
+5. Open the camera's web page. Its Home page shows the code for adding it in the Home app.
+6. Everything except HomeKit and the web page is off. Turn on live preview, RTSP, ONVIF or SSH
+   under **Advanced settings** if you need them.
+
+### Updating a camera that already runs WiseCam
+
+The `.img` file is only for cameras that still run Wyze's firmware. To update a WiseCam:
+
+1. See which sensor it has: open Information → Info: os-release, and look for `jxf22` or `jxf23`.
+2. Format an SD card as MS-DOS (FAT32) with a Master Boot Record. Copy
+   `firmware/dist/thingino-wyze_cam2_t20x_<sensor>_rtl8189ftv.bin` to it as `autoupdate-full.bin`.
+   Put nothing else on the card.
+3. Remove the camera from the Home app. Unplug the camera, insert the card and plug it in.
+4. After about 3 minutes, set it up again from step 3 above, without the backup.
+
+This erases every setting, including Wi-Fi, passwords and the HomeKit pairing. The route is in the
+bootloader's source, but has not been tried on a WiseCam yet.
 
 Don't run Thingino's own update afterwards. It would replace this build and its privacy settings.
 
@@ -50,6 +66,6 @@ alone on an SD card, insert it and power on.
 |---|---|
 | `local.fragment`, `raptor.config` | Which programs are built in, and the video settings |
 | `thingino-lan-only.patch` | Changes to Thingino's network scripts and web pages |
-| `overlay/` | LAN-only settings and the random stream password |
+| `overlay/` | LAN-only settings, the random stream password, the Home page and its service switches (`wisecam-services`) |
 | `verify.sh`, `check_env.py` | Checks on the finished images |
 | `set_bootloader.py`, `make_sd_image.py` | Assemble the image and the SD card file |

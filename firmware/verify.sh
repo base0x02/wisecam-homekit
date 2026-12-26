@@ -33,6 +33,13 @@ ok "fixed address still gets a clock" 'grep -q "IF_GATEWAY" $R/etc/network/if-up
 ok "no public NTP" '! grep -q "^server" $R/etc/default/ntp.conf'
 ok "password randomiser" '[ -x $R/etc/init.d/S29wisecam ]'
 ok "RTSP off, motion on, Opus" 'awk "/^\[/{s=\$0} /^(enabled|codec) *=/{print s,\$0}" $R/etc/raptor.conf > $T/c; grep -q "^\[rtsp\] enabled *= *false" $T/c && grep -q "^\[motion\] enabled *= *true" $T/c && grep -q "^\[audio\] codec *= *opus" $T/c'
+ok "only HomeKit and the web page on by default" 'grep -q "^\[http\] enabled *= *false" $T/c && [ ! -e $R/etc/wisecam-services.conf ] && [ -x $R/usr/sbin/wisecam-services ] && grep -q "wisecam-services apply" $R/etc/init.d/S29wisecam'
+ok "SSH, ONVIF, web page and announcements follow the switches" 'grep -q "wisecam-services allowed ssh" $R/etc/init.d/S30dropbear && [ ! -e $R/etc/init.d/S50dropbear ] && grep -q "wisecam-services allowed onvif" $R/etc/init.d/S96onvif_discovery && grep -q "wisecam-services allowed onvif" $R/etc/init.d/S97onvif_notify && grep -q "wisecam-services wanted web" $R/etc/init.d/S60uhttpd && grep -q "wisecam-services adverts" $R/etc/init.d/S50mdnsd'
+ok "SETUP button brings the web page back" 'grep -q "^KEY_ENTER TIMED 5 /sbin/wlan reset;/usr/sbin/wisecam-services recover;reboot" $R/etc/thingino-button.conf'
+# runtime-config.js is written by the camera when it starts (S48webui-config)
+missing=$(grep -oE '(src|href)="/a/[^"?]+' "$R/var/www/home.html" | cut -d'"' -f2 | grep -v runtime-config.js | while read -r f; do [ -s "$R/var/www$f" ] || echo "$f"; done)
+ok "Home page is the start page and has all its files" 'grep -q "/home.html" $R/var/www/index.html && grep -q "/home.html" $R/var/www/index.cgi && [ -x $R/var/www/x/json-services.cgi ] && [ -s $R/var/www/a/home.js ] && [ -z "$missing" ]'
+ok "HomeKit page waits for the answer before unpairing" 'grep -q "await confirm" $R/var/www/a/config-homekit.js && ! grep -q "(!confirm(" $R/var/www/a/config-homekit.js'
 ok "no CDN links in web pages" '! grep -rqE "cdn.jsdelivr|fonts.googleapis" $R/var/www'
 ok "no VPN, WebRTC, RTMP, SRT or MQTT programs" '! find $R/usr/bin $R/usr/sbin \( -name wg -o -name "wireguard*" -o -name rwd -o -name rsp -o -name rsr -o -name "mosquitto*" \) | grep -q .'
 ok "no Wyze programs" '! find $R -name iCamera -o -name hl_client -o -name sinker | grep -q .'

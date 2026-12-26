@@ -8,7 +8,7 @@ the camera off the internet.
 **Status key**
 
 - ✅ Seen working on a real camera (build 7 plus the fixes in build 10, 26 December 2026)
-- 🔧 Checked in the firmware files or in a test environment only
+- 🔧 Checked in the firmware files or in an emulated copy of the camera only
 - ⬜ Included, not tried yet
 
 ## Privacy
@@ -31,9 +31,29 @@ the camera off the internet.
 | Your own admin password | Chosen during setup. The stock firmware uses the same built-in root password on every camera | ✅ |
 | Random stream password | 24 random characters, created on each camera at first boot in place of the default `thingino` | ✅ |
 | Login required | Video, settings and ONVIF requests without a login are refused | ✅ |
-| RTSP off | The usual open video port is closed unless you turn it on | ✅ |
 | Encrypted HomeKit | Pairing needs the camera's own setup code. Control and media are encrypted by HomeKit | ✅ |
 | HTTPS and SSH | Certificates and SSH keys are created on the camera, not shared between cameras | 🔧 |
+
+## Only HomeKit, unless you say otherwise
+
+New in build 11. The start page shows the HomeKit status, says in one sentence what the camera
+offers on your network, and has one switch per service under **Advanced settings**.
+
+| Service | Default | Status |
+|---|---|---|
+| HomeKit | Always on | ✅ |
+| This web page | On, because it holds the switches. Can be turned off | 🔧 |
+| Live preview in the web page | Off | 🔧 |
+| RTSP video for other apps | Off. When on, the page shows the address and password | 🔧 |
+| ONVIF for recorders | Off, including its address on the web server. Turning it on turns on RTSP | 🔧 |
+| SSH | Off | 🔧 |
+
+- Choices take effect right away and stay after a restart. A factory reset goes back to HomeKit only.
+- The camera only announces services that are on.
+- With the web page off, hold SETUP for 5 seconds to get it back. This also resets Wi-Fi, but
+  HomeKit stays paired.
+- "Unpair" and "New setup code" on the HomeKit page now wait for your answer. Before build 11 they
+  acted as soon as you tapped them.
 
 ## HomeKit
 
@@ -54,12 +74,11 @@ the camera off the internet.
 | Feature | What it means | Status |
 |---|---|---|
 | Two video streams | 1080p and 360p, both H.264, set to 20 frames a second (about 18 measured at 1080p) | ✅ |
-| Browser preview | Live picture on the web page at about 4 frames a second. Starts by itself in Safari and Chrome | ✅ |
+| Browser preview | Live picture on the web page at about 4 frames a second. Starts by itself in Safari and Chrome once Live preview is on | ✅ |
 | On-screen text | Time, camera name and uptime, all editable | ✅ |
 | Night vision | Switches the infrared filter and lights as it gets dark | ✅ |
 | SD card recording | Continuous or on motion, kept locally. Off by default | ⬜ |
 | Timelapse | Recorded to the SD card. Off by default | ⬜ |
-| ONVIF | Lets local recorders find and use the camera. Video for them also needs RTSP turned on | ⬜ |
 
 ## Installing and going back
 
@@ -75,10 +94,11 @@ the camera off the internet.
 
 - **iCloud is optional, but it is still iCloud.** The camera only talks to your network. If you use
   remote viewing or Secure Video, your home hub sends that video through Apple.
-- **Your network can still reach the camera.** The web page and SSH are open to other devices on it,
-  so use a strong password.
+- **Your network can still reach the web page.** Whoever has its password controls the camera
+  completely, with or without SSH, so use a strong one.
 - **LAN-only is a setting on the camera.** Anyone with the admin password could turn it off in
-  `/etc/default/lan-only`. Blocking the camera at your router gives you a second barrier.
+  `/etc/default/lan-only`. The Home page's "doesn't use the internet" is fixed text and
+  would not notice. Blocking the camera at your router gives you a second barrier.
 - **No automatic updates.** Don't use Thingino's own updates or images, because they would replace
   this build and its privacy settings.
 - **Old kernel.** The chip's drivers need Linux 3.10, which is one more reason to keep the camera
