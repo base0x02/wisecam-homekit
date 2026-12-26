@@ -94,6 +94,69 @@ index 5e324ab..472b810 100644
  if [ "true" != "$IF_DHCP_V6_ENABLED" ]; then
  	echo -c 160 -e "DHCPv6 disabled on $IFACE" >&2
  	exit 0
+diff --git a/package/thingino-raptor/files/www/a/preview.js b/package/thingino-raptor/files/www/a/preview.js
+index f0c970b..1510850 100644
+--- a/package/thingino-raptor/files/www/a/preview.js
++++ b/package/thingino-raptor/files/www/a/preview.js
+@@ -466,7 +466,12 @@ async function loadInitialData() {
+ 
+ // Init on load; the promise is the page's first settings load, which
+ // streamer-memory.js waits on before its own read
+-window.previewReady = loadInitialData();
++// WiseCam: the preview page has no settings form, so it does not wait for the
++// port 8080 service, which this camera does not run.
++window.previewReady =
++  document.body && document.body.id === "page-preview"
++    ? Promise.resolve()
++    : loadInitialData();
+ window.previewReady.then(async () => {
+   // Load webui config for focus tracking settings
+   let webuiConfig = {
+@@ -612,7 +617,9 @@ window.previewReady.then(async () => {
+     // Resolves "ended" when the server closes the stream, "native" when its
+     // parts carry no length; rejects on a network error or an abort.
+     async function read(signal) {
+-      const res = await fetch(url + "?" + Date.now(), {
++      // WiseCam: Safari never delivers a multipart body to fetch(), so ask for
++      // the same bytes under a plain type.
++      const res = await fetch(url + "?raw=1&" + Date.now(), {
+         cache: "no-store",
+         signal,
+       });
+diff --git a/package/thingino-raptor/files/www/x/ch0.mjpg b/package/thingino-raptor/files/www/x/ch0.mjpg
+index 540cabd..c59dd8e 100755
+--- a/package/thingino-raptor/files/www/x/ch0.mjpg
++++ b/package/thingino-raptor/files/www/x/ch0.mjpg
+@@ -28,7 +28,11 @@ pass="$(cfg password)"
+ scheme="https"
+ [ "$(cfg https)" = "false" ] && scheme="http"
+ 
+-printf 'Content-Type: multipart/x-mixed-replace; boundary=%s\r\n\r\n' "$BOUNDARY"
++# WiseCam: the preview script asks for ?raw=1, see a/preview.js
++case "${QUERY_STRING:-}" in
++	raw=1*) printf 'Content-Type: application/octet-stream\r\nCache-Control: no-store\r\n\r\n' ;;
++	*) printf 'Content-Type: multipart/x-mixed-replace; boundary=%s\r\n\r\n' "$BOUNDARY" ;;
++esac
+ 
+ if [ -n "$user" ] || [ -n "$pass" ]; then
+ 	exec curl -skN -u "$user:$pass" "$scheme://127.0.0.1:$port/mjpeg?stream=$CHANNEL"
+diff --git a/package/thingino-raptor/files/www/x/ch1.mjpg b/package/thingino-raptor/files/www/x/ch1.mjpg
+index bafc94c..d896d2c 100755
+--- a/package/thingino-raptor/files/www/x/ch1.mjpg
++++ b/package/thingino-raptor/files/www/x/ch1.mjpg
+@@ -33,7 +33,11 @@ pass="$(cfg password)"
+ scheme="https"
+ [ "$(cfg https)" = "false" ] && scheme="http"
+ 
+-printf 'Content-Type: multipart/x-mixed-replace; boundary=%s\r\n\r\n' "$BOUNDARY"
++# WiseCam: the preview script asks for ?raw=1, see a/preview.js
++case "${QUERY_STRING:-}" in
++	raw=1*) printf 'Content-Type: application/octet-stream\r\nCache-Control: no-store\r\n\r\n' ;;
++	*) printf 'Content-Type: multipart/x-mixed-replace; boundary=%s\r\n\r\n' "$BOUNDARY" ;;
++esac
+ 
+ if [ -n "$user" ] || [ -n "$pass" ]; then
+ 	exec curl -skN -u "$user:$pass" "$scheme://127.0.0.1:$port/mjpeg?stream=$CHANNEL"
 diff --git a/package/thingino-raptor/thingino-raptor.mk b/package/thingino-raptor/thingino-raptor.mk
 index 8b907e7..833ac18 100644
 --- a/package/thingino-raptor/thingino-raptor.mk

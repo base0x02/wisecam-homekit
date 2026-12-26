@@ -7,7 +7,7 @@ the camera off the internet.
 
 **Status key**
 
-- ✅ Seen working on a real camera (build 7, 26 December 2026)
+- ✅ Seen working on a real camera (build 7 plus the fixes in build 10, 26 December 2026)
 - 🔧 Checked in the firmware files or in a test environment only
 - ⬜ Included, not tried yet
 
@@ -46,7 +46,7 @@ the camera off the internet.
 | Motion sensor | Detected on the camera; can trigger Home automations | ✅ |
 | Pairing survives a reboot | Stored in the camera's flash memory | ✅ |
 | Two-way talk | Speak through the camera from the Home app | ⬜ |
-| Night vision and on/off | Controlled from the Home app | ⬜ |
+| Night vision and on/off switches | Controlled from the Home app | ⬜ |
 | HomeKit Secure Video | Motion clips with a few seconds from before the event. Needs a home hub and iCloud+ | ⬜ |
 
 ## Video and camera
@@ -54,9 +54,9 @@ the camera off the internet.
 | Feature | What it means | Status |
 |---|---|---|
 | Two video streams | 1080p and 360p, both H.264, set to 20 frames a second (about 18 measured at 1080p) | ✅ |
-| Browser preview | Live picture on the web page at about 4 frames a second. The feed is tested; the page needs a look in a browser | 🔧 |
+| Browser preview | Live picture on the web page at about 4 frames a second. Starts by itself in Safari and Chrome | ✅ |
 | On-screen text | Time, camera name and uptime, all editable | ✅ |
-| Automatic night mode | Switches the infrared filter and lights as it gets dark | ⬜ |
+| Night vision | Switches the infrared filter and lights as it gets dark | ✅ |
 | SD card recording | Continuous or on motion, kept locally. Off by default | ⬜ |
 | Timelapse | Recorded to the SD card. Off by default | ⬜ |
 | ONVIF | Lets local recorders find and use the camera. Video for them also needs RTSP turned on | ⬜ |
