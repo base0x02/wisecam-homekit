@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Upgrade</title>
+<link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
+</head>
+<body>
+<nav class="bar" aria-label="Pages">
+  <a class="brand" href="/home.html"><img src="/a/brand.svg" alt="{{name}}"></a>
+  <a href="/home.html">Settings</a>
+  <a href="/recordings.html">Recordings</a>
+  <a href="/advanced.html" aria-current="page">Advanced</a>
+</nav>
+<main>
+  <header>
+    <h1>Upgrade</h1>
+    <p id="now">Asking the camera…</p>
+  </header>
+
+  <section>
+    <h2>Install a new version</h2>
+    <p class="soft hint">Download the file ending in <b>upgrade.bin</b> from <a href="https://github.com/base0x02/wisercam/releases" target="_blank" rel="noreferrer">Releases</a>, then choose it here. Your settings and the Apple Home pairing stay. To be safe, <a href="/backup.html">save a backup</a> first.</p>
+    <div class="actions">
+      <button type="button" id="choose" disabled>Choose the upgrade file</button>
+      <input type="file" id="file" accept=".bin" hidden>
+    </div>
+    <progress id="bar" max="100" value="0" aria-label="Progress" hidden></progress>
+    <p class="note" id="note" role="status"></p>
+  </section>
+</main>
+<script src="/a/wisecam.js"></script>
+<script src="/a/upgrade.js"></script>
+</body>
+</html>

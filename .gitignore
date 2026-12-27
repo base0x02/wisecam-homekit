@@ -10,6 +10,7 @@
 /work/
 /.claude/
 .DS_Store
+__pycache__/
 # Camera backups hold keys and Wi-Fi details
 WYZE_BACKUP_*/
 /backups/

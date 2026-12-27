@@ -1,0 +1,110 @@
+#!/bin/sh
+# WiserCam: install another version and keep every setting.
+#   wisecam-upgrade status         -> version, sensor and what is going on, as JSON
+#   wisecam-upgrade check <file>   -> check an upload and unpack it to memory
+#   wisecam-upgrade write          -> write what "check" unpacked, then restart
+#   wisecam-upgrade cgi            -> answer a web request (the page checks the login)
+#
+# An upload is the 4096-byte description from the upgrade file, then the kernel and
+# the system for this camera's sensor. The browser picks those out, so that the
+# camera never has to hold the parts for the other sensor. See make_upgrade.py.
+# The bootloader and the settings are never written.
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+MTD=/proc/mtd
+D=/tmp/wisecam-upgrade
+MAX=9000000
+
+die() { echo "$1" >&2; exit 1; }
+size() { stat -c %s "$1" 2>/dev/null || echo 0; }
+sum() { sha256sum | cut -d' ' -f1; }
+release() { sed -n "s/^$1=\"\(.*\)\"/\1/p" /etc/wisecam-release; }
+sensor() { sed -n 's/^IMAGE_ID="\{0,1\}wyze_cam2_t20x_\(jxf2[23]\)_.*/\1/p' /etc/os-release; }
+part_size() { s=$(awk -v n="\"$1\"" '$4 == n { print $2 }' $MTD); echo $((0x${s:-0})); }
+part_dev() { awk -F: -v n="\"$1\"" '$2 ~ n"$" { print "/dev/" $1 }' $MTD; }
+state() { cat $D/state 2>/dev/null || echo idle; }
+
+status() {
+	printf '{"version":"%s","build":"%s","sensor":"%s","state":"%s"}' \
+		"$(release VERSION)" "$(release BUILD)" "$(sensor)" "$(state)"
+}
+
+check() { # <file>
+	bad="The file is damaged or incomplete. Download it again."
+	head -c 4096 "$1" >$D/about
+	[ "$(head -n 1 $D/about)" = "WISERCAM-UPGRADE 1" ] || die "This isn't a WiserCam upgrade file."
+	s=$(sensor)
+	[ -n "$s" ] || die "The camera couldn't tell which image sensor it has."
+	# shellcheck disable=SC2046
+	set -- "$1" $(awk -v s="$s" '$1 == s && $2 == "kernel" { print $4, $5 }' $D/about) \
+		$(awk -v s="$s" '$1 == s && $2 == "rootfs" { print $4, $5 }' $D/about)
+	[ $# = 5 ] || die "This file has nothing for this camera."
+	case "$2$4" in *[!0-9]*) die "$bad" ;; esac
+	[ "$2" = "$(part_size kernel)" ] && [ "$4" = "$(part_size rootfs)" ] ||
+		die "This version needs a different layout than this camera has. Install it from an SD card."
+	[ "$(size "$1")" = $((4096 + $2 + $4)) ] || die "$bad"
+	dd if="$1" of=$D/kernel bs=4096 skip=1 count=$(($2 / 4096)) 2>/dev/null &&
+		dd if="$1" of=$D/rootfs bs=4096 skip=$((1 + $2 / 4096)) 2>/dev/null || die "The camera is out of memory. Restart it and try again."
+	rm -f "$1"
+	[ "$(sum <$D/kernel)" = "$3" ] && [ "$(sum <$D/rootfs)" = "$5" ] || die "$bad"
+	[ "$(head -c 4 $D/rootfs)" = hsqs ] || die "$bad"
+}
+
+write() {
+	[ -s $D/kernel ] && [ -s $D/rootfs ] || die "Nothing to write."
+	dev=$(part_dev kernel)
+	want=$(sum <$D/kernel)
+	# The kernel first, while everything still runs: if this fails, it can be tried again.
+	if [ "$(sum <"$dev")" != "$want" ]; then
+		for _ in 1 2 3; do
+			flashcp $D/kernel "$dev"
+			sync
+			echo 3 >/proc/sys/vm/drop_caches 2>/dev/null
+			[ "$(sum <"$dev")" = "$want" ] && break
+		done
+		[ "$(sum <"$dev")" = "$want" ] || { echo failed >$D/state; die "The kernel could not be written."; }
+	fi
+	rm -f $D/kernel
+	for s in S98rhkd S97onvif_notify S96onvif_discovery S60uhttpd S50crond S34wisecam-recording S31raptor; do
+		[ -x /etc/init.d/$s ] && /etc/init.d/$s stop
+	done
+	sync
+	# Writes the system from memory, checks it, tries again if needed, and restarts.
+	cd /tmp && exec sysupgrade -x $D/rootfs
+}
+
+send_json() {
+	printf 'Status: %s\n' "${2:-200 OK}"
+	printf 'Content-Type: application/json\nCache-Control: no-store\nConnection: close\n\n'
+	printf '%s\n' "$1"
+	exit 0
+}
+error() { send_json "{\"error\":{\"message\":\"$1\"}}" "422 Unprocessable Entity"; }
+
+cgi() {
+	[ "$REQUEST_METHOD" = POST ] || send_json "$(status)"
+	# A form on another website can't send this type without asking first
+	[ "$CONTENT_TYPE" = application/x-wisercam-upgrade ] || error "This isn't a WiserCam upgrade file."
+	case "$CONTENT_LENGTH" in '' | *[!0-9]* | ????????*) CONTENT_LENGTH=0 ;; esac
+	[ "$CONTENT_LENGTH" -gt 4096 ] && [ "$CONTENT_LENGTH" -le $MAX ] || error "This isn't a WiserCam upgrade file."
+	[ "$(state)" != writing ] || error "An upgrade is already running."
+	mkdir $D.lock 2>/dev/null || error "Another upload is running. Try again in a minute."
+	trap 'rmdir $D.lock 2>/dev/null' EXIT
+	trap 'exit 1' HUP INT TERM PIPE
+	rm -rf $D && mkdir $D || error "The camera is out of memory. Restart it and try again."
+	head -c "$CONTENT_LENGTH" >$D/upload
+	out=$(check $D/upload 2>&1) || { rm -rf $D; error "${out:-That did not work.}"; }
+	echo writing >$D/state
+	# Its own session, so it lives on when the web server stops
+	(sleep 2; exec setsid "$0" write) </dev/null >/tmp/wisecam-upgrade.log 2>&1 &
+	send_json "$(status)"
+}
+
+case "$1" in
+	status) status; echo ;;
+	check) mkdir -p $D && check "$2" ;;
+	write) write ;;
+	cgi) cgi ;;
+	*) sed -n '2,6p' "$0"; exit 1 ;;
+esac

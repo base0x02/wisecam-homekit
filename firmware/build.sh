@@ -14,8 +14,12 @@ BUILD=$(( $(cat BUILD_NUMBER) + 1 )); echo "$BUILD" > BUILD_NUMBER
 echo "Wiser $VERSION (build $BUILD)"
 
 docker run --rm -u 0 -v wisecam-build:/build "$IMAGE" chown 1000:1000 /build
+# No date or container name in the kernel: when it did not change, neither do its bytes,
+# and an upgrade can leave it alone.
 docker run --rm -u 1000:1000 -e HOME=/build/home -e VERSION="$VERSION" -e BUILD="$BUILD" \
   -e COMMIT="$THINGINO_COMMIT" -e JOBS="$JOBS" \
+  -e KBUILD_BUILD_VERSION=1 -e KBUILD_BUILD_USER=wisercam -e KBUILD_BUILD_HOST=build \
+  -e KBUILD_BUILD_TIMESTAMP="Thu Jan  1 00:00:00 UTC 2026" \
   -v wisecam-build:/build -v wisecam-downloads:/home/ubuntu/dl -v "$PWD":/fw "$IMAGE" bash -c "$(cat <<'IN'
 set -euo pipefail
 mkdir -p "$HOME"; git config --global --add safe.directory '*'
@@ -84,8 +88,10 @@ done
 for s in jxf22 jxf23; do
   python3 -I set_bootloader.py "dist/thingino-wyze_cam2_t20x_${s}_rtl8189ftv.bin" "installer/bootloader-$s.bin"
 done
-(cd dist && shasum -a 256 ./*.bin | tee SHA256SUMS)
+(cd dist && shasum -a 256 ./thingino-*.bin | tee SHA256SUMS)
 for s in jxf22 jxf23; do ./verify.sh "dist/thingino-wyze_cam2_t20x_${s}_rtl8189ftv.bin" "$VERSION" "$BUILD" "$s"; done
 OUT="dist/wiser-$VERSION-build$BUILD-sd.img"
 python3 -I make_sd_image.py installer/sd.zip dist "$OUT"
-(cd dist && shasum -a 256 "$(basename "$OUT")" >> SHA256SUMS)
+UP="dist/wiser-$VERSION-build$BUILD-upgrade.bin"
+python3 -I make_upgrade.py dist "$VERSION" "$BUILD" "$UP"
+(cd dist && shasum -a 256 "$(basename "$OUT")" "$(basename "$UP")" >> SHA256SUMS)
