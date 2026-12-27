@@ -39,11 +39,14 @@ You can format the SD card and use it for recordings after the firmware is insta
 **Going back to Wyze:** rename that camera's `combined_backup.bin` to `autoupdate-full.bin`, put it
 alone on an SD card, insert it and power on.
 
+
 ## Upgrade (camera already runs WiserCam)
 
-1. Backup your configuration. 
-2. Follow the regular Install procedure
-2. Restore your configuration during setup. 
+1. Back up your configuration to an SD card, under Advanced > Backup and restore.
+2. Copy the .bin file for your sensor (jxf22 or jxf23) from Releases to the same card
+   and rename it to autoupdate-full.bin. SENSOR_VER in your WYZE_BACKUP folder says which one you have.
+3. Unplug the camera, insert the card and plug it back in. Don't press SETUP. Wait 4 minutes.
+4. Join the camera's Wi-Fi network and restore your configuration during setup.
 
 ## Development Notes:
 I built this on MacOS using Docker. If you want to develop for this project, you will need Docker to make the images or create your own development environment. If you are just installing the firmware you wont need any of that. 
