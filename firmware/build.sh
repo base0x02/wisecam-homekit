@@ -41,6 +41,7 @@ cp -R /fw/overlay/. overlay/
 printf 'NAME="WiseCam HomeKit"\nVERSION="%s"\nBUILD="%s"\nTHINGINO_COMMIT="%s"\n' \
   "$VERSION" "$BUILD" "$COMMIT" > overlay/etc/wisecam-release
 mkdir -p user/common; cp /fw/local.fragment user/common/local.fragment
+cp /fw/local.uenv.txt user/common/local.uenv.txt
 for s in jxf22 jxf23; do
   cam=wyze_cam2_t20x_${s}_rtl8189ftv
   cp /fw/raptor.config configs/cameras/$cam/raptor.config

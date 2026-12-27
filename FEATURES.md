@@ -101,6 +101,8 @@ The switches are on the **Advanced settings** page.
 ## Installing and going back
 
 - **Installs from an SD card**, without opening the camera.
+- **Guided card setup:** `./install.sh` suggests the SD card, asks before writing, and checks what it wrote.
+- **Upgrades from an SD card** 🔧, new in build 12 and not tried on a camera yet. Settings and pairing are erased.
 - **Backs up first:** the installer saves the original firmware to the card (`WYZE_BACKUP_…`).
 - **Picks the right version:** it detects which of the two image sensors (JXF22 or JXF23) you have.
 - **Known-good bootloader:** byte for byte the one the community installer uses.

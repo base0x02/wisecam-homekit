@@ -49,6 +49,6 @@ ok "no VPN, WebRTC, RTMP, SRT or MQTT programs" '! find $R/usr/bin $R/usr/sbin \
 ok "no Wyze programs" '! find $R -name iCamera -o -name hl_client -o -name sinker | grep -q .'
 ok "proven 2013.07 bootloader, not the experimental one" '! grep -aqE "U-Boot (SPL )?20[2-9][0-9]\." "$img" && grep -aq "u-boot-lzo.img" "$img"'
 ok "bootloader is the community installer's, byte for byte" 'head -c 327680 "$img" | cmp -s - "installer/bootloader-'"$4"'.bin"'
-ok "bootloader settings: 32 KB, checksum good, layout fits" 'python3 -I check_env.py "$img"'
+ok "bootloader settings: 32 KB, checksum good, layout fits, SD card updates on" 'python3 -I check_env.py "$img"'
 ok "Linux agrees on the settings size" 'grep -qx "/dev/mtd1 0x0 0x8000" $R/etc/fw_env.config'
 exit $bad

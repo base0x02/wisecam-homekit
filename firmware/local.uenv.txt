@@ -1,0 +1,3 @@
+# Pin 48 low switches on the SD slot power. Without it the bootloader may not see an
+# autoupdate-full.bin card. Same value as the community images for this camera.
+gpio_default=48o

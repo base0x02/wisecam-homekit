@@ -12,4 +12,5 @@
 .DS_Store
 # Camera backups hold keys and Wi-Fi details
 WYZE_BACKUP_*/
+/backups/
 combined_backup.bin

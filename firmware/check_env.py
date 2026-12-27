@@ -9,3 +9,5 @@ if at[b'kernel'] != int(v[b'kern_addr'], 16) or d[at[b'kernel']:][:4] != b'\x27\
 if d[at[b'rootfs']:][:4] != b'hsqs' or v[b'root'] != b'/dev/mtdblock4': sys.exit('root file system not where settings say')
 if d[at[b'data']:][:2] not in (b'\x85\x19', b'\x19\x85'): sys.exit('data partition not where settings say')
 if not all(k in v for k in (b'bootcmd', b'osmem', b'rmem', b'ispmem', b'init')): sys.exit('settings incomplete')
+# What the bootloader needs to update from an SD card
+if b'48o' not in v.get(b'gpio_default', b'').split() or v.get(b'disable_sd') != b'false' or not v.get(b'loadaddr') or int(v.get(b'flash_len', b'0'), 16) != len(d): sys.exit('SD card updates would not work')
