@@ -42,6 +42,12 @@ alone on an SD card, insert it and power on.
 
 ## Upgrade (camera already runs WiserCam)
 
+1. Back up your configuration, under Advanced > Backup and restore.
+2. Download the file ending in upgrade.bin from Releases.
+3. Open Advanced > Upgrade, choose the file, and keep the camera plugged in until it's done.
+
+Build 16 or older:
+
 1. Back up your configuration to an SD card, under Advanced > Backup and restore.
 2. Copy the .bin file for your sensor (jxf22 or jxf23) from Releases to the same card
    and rename it to autoupdate-full.bin. SENSOR_VER in your WYZE_BACKUP folder says which one you have.
