@@ -35,8 +35,6 @@ Get the latest image under [Releases](https://github.com/base0x02/wisercam/relea
 6. Everything except HomeKit and the web page is off. Turn on live preview, RTSP, ONVIF or SSH under
    **Advanced** if you need them.
 
-Don't run Thingino's own update afterwards. It would replace this build and its privacy settings.
-
 You can format the SD card and use it for recordings after the firmware is installed. It doesn't require files on the SD card to boot afterwards. Format it on the camera, under **Advanced > SD card**: the installer only sets up 255 MB of it.
 
 **Going back to Wyze:** rename that camera's `combined_backup.bin` to `autoupdate-full.bin`, put it
