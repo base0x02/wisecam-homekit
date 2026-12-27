@@ -16,8 +16,7 @@ You can lockdown the camera now to have no external internet access, reduce all 
 <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/login-dark.png"><img src="docs/screenshots/login-light.png" alt="The login page"></picture></td>
 </tr></table>
 
-> **Flashing can brick a camera.** This runs on three cameras so far, all with the JXF23 image sensor.
-> The JXF22 version is built and checked, but has not been run. You use WiserCam at your own risk: see
+> **Flashing (is unlikely to but) can brick a camera.** You use WiserCam at your own risk: see
 > [Disclaimer](#disclaimer).
 
 ## Install
@@ -42,37 +41,9 @@ alone on an SD card, insert it and power on.
 
 ## Upgrade (camera already runs WiserCam)
 
-Copy the `.bin` file for your camera's image sensor, `jxf22` or `jxf23`, from Releases to an SD card and
-name it `autoupdate-full.bin`. The file `SENSOR_VER` in your `WYZE_BACKUP_…` folder says which sensor you
-have. The wrong one gives no picture.
-
-1. Unplug the camera, insert the card and plug it in. No button needed.
-2. Wait 4 minutes, take the card out and set the camera up again.
-
-This erases every setting, including Wi-Fi, passwords and the HomeKit pairing. To keep them, save a
-backup to the same card first (see below); first setup then offers to restore it. The bootloader
-checks for this file at every start and marks the card when it is done, so it runs only once.
-
-**Not tried on a camera yet.** Builds before 12 don't tell the bootloader to switch on power to the
-card slot, so they may ignore the card. In that case the camera starts as before, unchanged.
-
-## Backup and restore
-
-Open **Advanced settings**, then **Backup and restore**. You can download your settings as a file, or
-save them to an SD card in the camera. To put them back, use the same page. During first setup, the
-camera looks for backups on the SD card and offers them. Restoring from a file works there too, on
-the encrypted address `https://172.16.0.1`.
-
-- On the camera that made it, a backup brings everything back, including the Apple Home pairing.
-- On another camera, it copies the name, Wi-Fi, password and settings. The pairing, network address
-  and keys are left out, so two cameras never share them.
-- **Backups aren't encrypted.** They hold the Wi-Fi key, the password hash and the HomeKit keys.
-
-## Recording to an SD card
-
-Open **Recordings**. Choose **When something moves** or **All the time**, and watch, download or
-delete what was recorded on the same page. The oldest recordings are deleted when the card gets full.
-Recordings aren't encrypted: whoever takes the card can watch them.
+1. Backup your configuration. 
+2. Follow the regular Install procedure
+2. Restore your configuration during setup. 
 
 ## Development Notes:
 I built this on MacOS using Docker. If you want to develop for this project, you will need Docker to make the images or create your own development environment. If you are just installing the firmware you wont need any of that. 
@@ -99,18 +70,6 @@ inside the camera are still called `wisecam`, the project's first name.
 [thingino-homekit](https://github.com/Small6oy/thingino-homekit) and the SD card installer from
 [thingino-installers](https://github.com/wltechblog/thingino-installers).
 
-### What's in `firmware/`
-
-| File | Purpose |
-|---|---|
-| `local.fragment`, `raptor.config`, `local.uenv.txt` | Which programs are built in, the video settings, and power for the SD card slot at start |
-| `thingino-lan-only.patch` | Changes to Thingino's network scripts and web pages |
-| `overlay/` | LAN-only settings, the random stream password, the web pages, the everyday settings (`wisecam-settings`), the service switches (`wisecam-services`), and backup and restore (`wisecam-backup`) |
-| `verify.sh`, `check_env.py` | Checks on the finished images |
-| `test_backup.sh`, `test_backup_inside.sh` | Tests backup and restore in an emulated camera |
-| `restyle.py`, `finish.py`, `make_osd.py` | Put the Wiser look and name on all pages, take out the ones not included, and draw the logo for the video |
-| `raptor-patches/`, `rhkd-patches/` | Changes to the recorder and the HomeKit program |
-| `set_bootloader.py`, `make_sd_image.py` | Assemble the image and the SD card file |
 
 ## License
 
