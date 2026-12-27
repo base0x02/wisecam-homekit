@@ -1,33 +1,12 @@
-# WiseCam HomeKit
+# WiserCam - A custom firmware for WyzeCam v2.
 
 Private, LAN-only HomeKit firmware for the end-of-life Wyze Cam V2 (WYZEC2BK). The camera adds
-straight to Apple's Home app and has no route to the internet.
+straight to Apple's Home app and has no route to the internet. It removes all Wyze code and features and replaces them with features built on Thingio's firmware.
 
-It is a configuration and patch layer on top of
-[Thingino](https://github.com/themactep/thingino-firmware) (commit `285f79df`), with HomeKit from
-[thingino-homekit](https://github.com/Small6oy/thingino-homekit) and the SD card installer from
-[thingino-installers](https://github.com/wltechblog/thingino-installers).
-
-- [FEATURES.md](FEATURES.md): features, privacy and security, and what has been tested
-- [FINDINGS.md](FINDINGS.md): what the stock Wyze firmware contains and contacts
-
-> **Flashing can brick a camera.** This has been tried on one camera, with the JXF23 image sensor.
-> The JXF22 version is built and checked, but has not been run. Not affiliated with Wyze or Apple.
-
-## Build
-
-You need Docker, `python3`, `curl`, `unzip` and `unsquashfs` (Homebrew: `squashfs`). The scripts
-are written for macOS.
-
-```
-firmware/get-installer.sh   # once: fetches and checks the SD card installer
-firmware/build.sh           # builds both sensor versions, checks them, makes the SD card image
-```
-
-The result is `firmware/dist/wisecam-homekit-<version>-build<n>-sd.img`. Each run raises
-`firmware/BUILD_NUMBER`.
+You can lockdown the camera now to have no external internet access, reduce all open ports and protocols, and securely use this camera without worry. Some AI was used in building this project. If you run into any bugs or issues please report them. 
 
 ## Install
+Check for the latest image under Releases. 
 
 1. Write the `.img` file to an SD card of 512 MB or more, for example with Raspberry Pi Imager
    ("Use custom", no customisation). This erases the card.
@@ -41,10 +20,34 @@ The result is `firmware/dist/wisecam-homekit-<version>-build<n>-sd.img`. Each ru
 
 Don't run Thingino's own update afterwards. It would replace this build and its privacy settings.
 
+You can format the SD card and use it for recordings after the firmware is installed. It doesn't require files on the SD card to boot afterwards. 
+
 **Going back to Wyze:** rename that camera's `combined_backup.bin` to `autoupdate-full.bin`, put it
 alone on an SD card, insert it and power on.
 
-## What's in `firmware/`
+## Development Notes:
+I built this on MacOS using Docker. If you want to develop for this project, you will need Docker to make the images or create your own development environment. If you are just installing the firmware you wont need any of that. 
+
+You need Docker, `python3`, `curl`, `unzip` and `unsquashfs` (Homebrew: `squashfs`). The scripts
+are written for macOS.
+
+```
+firmware/get-installer.sh   # once: fetches and checks the SD card installer
+firmware/build.sh           # builds both sensor versions, checks them, makes the SD card image
+```
+
+The result is `firmware/dist/wisecam-homekit-<version>-build<n>-sd.img`. Each run raises
+`firmware/BUILD_NUMBER`.
+
+
+### Modules used: 
+[Thingino](https://github.com/themactep/thingino-firmware) (commit `285f79df`), with HomeKit from
+[thingino-homekit](https://github.com/Small6oy/thingino-homekit) and the SD card installer from
+[thingino-installers](https://github.com/wltechblog/thingino-installers).
+
+
+
+### What's in `firmware/`
 
 | File | Purpose |
 |---|---|
