@@ -46,14 +46,6 @@ alone on an SD card, insert it and power on.
 2. Download the file ending in upgrade.bin from Releases.
 3. Open Advanced > Upgrade, choose the file, and keep the camera plugged in until it's done.
 
-Build 16 or older:
-
-1. Back up your configuration to an SD card, under Advanced > Backup and restore.
-2. Copy the .bin file for your sensor (jxf22 or jxf23) from Releases to the same card
-   and rename it to autoupdate-full.bin. SENSOR_VER in your WYZE_BACKUP folder says which one you have.
-3. Unplug the camera, insert the card and plug it back in. Don't press SETUP. Wait 4 minutes.
-4. Join the camera's Wi-Fi network and restore your configuration during setup.
-
 ## Development Notes:
 I built this on MacOS using Docker. If you want to develop for this project, you will need Docker to make the images or create your own development environment. If you are just installing the firmware you wont need any of that. 
 
