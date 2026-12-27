@@ -1,7 +1,8 @@
 #!/bin/sh
 # WiseCam: replace the well-known streamer password with a random one, unique
 # to this camera, before the streamer starts. Runs once; a password the owner
-# sets later is left alone. Then apply the owner's choice of services.
+# sets later is left alone. Then put away the logo Thingino shows on the video,
+# and apply the owner's choice of services.
 
 CONF=/etc/raptor.conf
 
@@ -17,8 +18,20 @@ start() {
 	echo "wisecam: streamer password randomised"
 }
 
+# Thingino's setting has the small picture; ours has the large one, so a logo the
+# owner turns on later is left alone.
+logo() {
+	[ -f "$CONF" ] || return 0
+	awk '/^[ \t]*\[/ { on = ($0 ~ /^[ \t]*\[osd\.logo\]/) } on && /^[ \t]*path[ \t]*=.*thingino_100x30/ { hit = 1 } END { exit !hit }' "$CONF" || return 0
+	awk '
+		/^[ \t]*\[/ { on = ($0 ~ /^[ \t]*\[osd\.logo\]/); print; if (on) print "visible = false\npath = /usr/share/images/thingino_210x64.bgra\nwidth = 210\nheight = 64"; next }
+		on && /^[ \t]*(visible|path|width|height)[ \t]*=/ { next }
+		{ print }' "$CONF" >"$CONF.new" && [ -s "$CONF.new" ] && cat "$CONF.new" >"$CONF"
+	rm -f "$CONF.new"
+}
+
 case "$1" in
-	start) start; /usr/sbin/wisecam-services apply ;;
+	start) start; logo; /usr/sbin/wisecam-services apply ;;
 	stop) true ;;
 	*) echo "Usage: $0 {start|stop}"; exit 1 ;;
 esac

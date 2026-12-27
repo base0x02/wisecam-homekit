@@ -1,0 +1,260 @@
+rmr: write a fragment index, so players can skip through recordings
+
+Without one, Chrome asks for every fragment of a file on its own to learn
+its length: 256 requests for five minutes of video.
+
+Also puts the size in the mfro box where it belongs. It overwrote the
+version and flags, and readers use it to tell that nothing but the
+trailer follows the last indexed fragment.
+
+diff --git a/rmr/rmr_main.c b/rmr/rmr_main.c
+index 7f9e061..e06f9c7 100644
+--- a/rmr/rmr_main.c
++++ b/rmr/rmr_main.c
+@@ -118,6 +118,28 @@ static void gps_patch_index(rmr_state_t *st, rmr_mux_t *mux, int fd)
+ 	free(buf);
+ }
+ 
++/* The other index: where each second of video is, for players. Not in signed
++ * files, whose hashes cover every byte as it was written. */
++static void index_enable(rmr_state_t *st, rmr_mux_t *mux, int sec)
++{
++	if (st->sign_enabled)
++		return;
++	if (sec <= 0 || sec > 3600)
++		sec = 3600;
++	rmr_mux_enable_index(mux, (uint32_t)sec * 2 + 20); /* a GOP may be half a second */
++}
++
++static void index_patch(rmr_state_t *st, rmr_mux_t *mux, int fd)
++{
++	uint8_t *buf;
++	uint32_t len;
++	uint64_t off;
++	if (rmr_mux_index(mux, &buf, &len, &off) < 0)
++		return;
++	rmr_io_pwrite(st->io, fd, buf, len, off);
++	free(buf);
++}
++
+ static uint32_t gps_capacity(int sec)
+ {
+ 	if (sec <= 0 || sec > 3600)
+@@ -310,6 +332,8 @@ static int start_segment(rmr_track_t *t)
+ 	setup_mux_tracks(t->mux, t);
+ 	if (telematics_attach(st, true))
+ 		rmr_mux_enable_gps(t->mux, gps_capacity(seg_len));
++	else
++		index_enable(st, t->mux, seg_len);
+ 	t->segment_fd = fd;
+ 	if (st->direct_io)
+ 		rmr_io_set_direct(st->io, fd);
+@@ -346,8 +370,10 @@ static void close_segment_inner(rmr_track_t *t)
+ 		rmr_mux_finalize(t->mux);
+ 		if (st->sign_enabled)
+ 			rmr_sign_stream_emit(&t->sign_seg, true, direct_write, t);
+-		if (t->segment_fd >= 0)
++		if (t->segment_fd >= 0) {
+ 			gps_patch_index(st, t->mux, t->segment_fd);
++			index_patch(st, t->mux, t->segment_fd);
++		}
+ 		rmr_mux_destroy(t->mux);
+ 		t->mux = NULL;
+ 	}
+@@ -402,6 +428,8 @@ static int open_clip(rmr_track_t *t)
+ 	if (telematics_attach(st, true))
+ 		rmr_mux_enable_gps(t->clip_mux,
+ 				   gps_capacity(st->clip_length_sec + st->prebuffer_sec));
++	else
++		index_enable(st, t->clip_mux, st->clip_length_sec + st->prebuffer_sec);
+ 	if (st->sign_enabled)
+ 		rmr_sign_stream_begin(&t->sign_clip, &st->sign_key);
+ 	rmr_mux_start(t->clip_mux);
+@@ -431,8 +459,10 @@ static void close_clip(rmr_track_t *t)
+ 		rmr_mux_finalize(t->clip_mux);
+ 		if (st->sign_enabled)
+ 			rmr_sign_stream_emit(&t->sign_clip, true, clip_write, t);
+-		if (t->clip_fd >= 0)
++		if (t->clip_fd >= 0) {
+ 			gps_patch_index(st, t->clip_mux, t->clip_fd);
++			index_patch(st, t->clip_mux, t->clip_fd);
++		}
+ 		rmr_mux_destroy(t->clip_mux);
+ 		t->clip_mux = NULL;
+ 	}
+diff --git a/rmr/rmr_mux.c b/rmr/rmr_mux.c
+index 3dabd06..2fef773 100644
+--- a/rmr/rmr_mux.c
++++ b/rmr/rmr_mux.c
+@@ -85,6 +85,16 @@ struct rmr_mux {
+ 	uint32_t gps_count;
+ 	uint64_t gps_box_off;
+ 	uint32_t *gps_offs;
++
++	/* Fragment index ('sidx' after moov), see rmr_mux_enable_index */
++	uint32_t idx_max;
++	uint32_t idx_count;
++	uint64_t idx_box_off;
++	int64_t idx_end; /* where the last fragment's video ends */
++	struct mux_frag {
++		int64_t base; /* first video DTS */
++		uint32_t size;
++	} *idx;
+ };
+ 
+ /* ── Big-endian write helpers ── */
+@@ -223,6 +233,9 @@ static int bb_flush(rmr_mux_t *m)
+ 	return ret;
+ }
+ 
++/* sidx: 32 bytes and 12 for each fragment */
++#define IDX_BYTES(n) (32 + 12 * (n))
++
+ /* ── Fragment data accumulators ── */
+ 
+ static int buf_append(uint8_t **buf, uint32_t *buf_len, uint32_t *buf_cap, const uint8_t *data,
+@@ -754,17 +767,45 @@ static int write_moov(rmr_mux_t *m)
+ 	write_mvex(m);
+ 
+ 	bb_box_end(m, moov_off);
++
++	/* Room for the index. Until it is filled in, readers skip it. */
++	if (m->idx_max) {
++		m->idx_box_off = m->bytes_written + m->box_len;
++		uint32_t free_off = bb_box_begin(m, "free");
++		bb_zeros(m, IDX_BYTES(m->idx_max) - 8);
++		bb_box_end(m, free_off);
++	}
+ 	return bb_flush(m);
+ }
+ 
+ /* ── Fragment writing (moof + mdat) ── */
+ 
++/* Past idx_max, and for fragments without video, the last entry grows: the
++ * index still covers the whole file, only more coarsely there. */
++static void idx_add(rmr_mux_t *m, uint32_t size)
++{
++	if (!m->idx_max)
++		return;
++	if (m->v_count > 0) {
++		m->idx_end = m->v_base_dts;
++		for (uint32_t i = 0; i < m->v_count; i++)
++			m->idx_end += m->v_samples[i].duration;
++	}
++	if (m->idx_count > 0 && (m->v_count == 0 || m->idx_count == m->idx_max)) {
++		m->idx[m->idx_count - 1].size += size;
++		return;
++	}
++	m->idx[m->idx_count].base = m->v_count > 0 ? m->v_base_dts : 0;
++	m->idx[m->idx_count++].size = size;
++}
++
+ static int write_fragment(rmr_mux_t *m)
+ {
+ 	if (m->v_count == 0 && m->a_count == 0)
+ 		return 0;
+ 
+ 	m->frag_seq++;
++	uint64_t frag_start = m->bytes_written;
+ 
+ 	/* Calculate video data size and audio data offset */
+ 	uint32_t v_data_size = 0;
+@@ -902,6 +943,8 @@ static int write_fragment(rmr_mux_t *m)
+ 		off += chunk;
+ 	}
+ 
++	idx_add(m, (uint32_t)(m->bytes_written - frag_start));
++
+ 	/* Update running durations */
+ 	for (uint32_t i = 0; i < m->v_count; i++)
+ 		m->v_duration += m->v_samples[i].duration;
+@@ -939,6 +982,7 @@ void rmr_mux_destroy(rmr_mux_t *mux)
+ 	free(mux->a_data);
+ 	free(mux->box_buf);
+ 	free(mux->gps_offs);
++	free(mux->idx);
+ 	free(mux);
+ }
+ 
+@@ -1135,11 +1179,58 @@ int rmr_mux_finalize(rmr_mux_t *mux)
+ 
+ 	/* Patch mfro size to be the mfra box size */
+ 	uint32_t mfra_size = mux->box_len;
+-	w32(mux->box_buf + mux->box_len - 8, mfra_size);
++	w32(mux->box_buf + mux->box_len - 4, mfra_size);
+ 
+ 	return bb_flush(mux);
+ }
+ 
++int rmr_mux_enable_index(rmr_mux_t *mux, uint32_t max_fragments)
++{
++	if (!mux || !max_fragments || max_fragments > UINT16_MAX || mux->idx_max || mux->gps_max)
++		return -1;
++	mux->idx = calloc(max_fragments, sizeof(*mux->idx));
++	if (!mux->idx)
++		return -1;
++	mux->idx_max = max_fragments;
++	return 0;
++}
++
++int rmr_mux_index(rmr_mux_t *mux, uint8_t **buf, uint32_t *len, uint64_t *file_off)
++{
++	if (!mux || !mux->idx_count || !mux->idx_box_off || !mux->has_video)
++		return -1;
++	uint32_t n = IDX_BYTES(mux->idx_count), room = IDX_BYTES(mux->idx_max);
++	uint8_t *p = calloc(1, room);
++	if (!p)
++		return -1;
++	*buf = p;
++	*len = room;
++	*file_off = mux->idx_box_off;
++
++	/* The spare room goes first: ffmpeg, and Chrome with it, only trusts an
++	 * index that ends where the first fragment starts. */
++	if (room > n) {
++		w32(p, room - n);
++		memcpy(p + 4, "free", 4);
++		p += room - n;
++	}
++	w32(p, n);
++	memcpy(p + 4, "sidx", 4);
++	w32(p + 12, 1); /* reference_ID: the video track */
++	w32(p + 16, mux->video.timescale);
++	w32(p + 20, (uint32_t)mux->idx[0].base);
++	w16(p + 30, (uint16_t)mux->idx_count);
++	/* From one start to the next, so that a dropped fragment's gap counts */
++	for (uint32_t i = 0; i < mux->idx_count; i++) {
++		int64_t end = i + 1 < mux->idx_count ? mux->idx[i + 1].base : mux->idx_end;
++		uint8_t *e = p + 32 + 12 * i;
++		w32(e, mux->idx[i].size & 0x7FFFFFFF);
++		w32(e + 4, end > mux->idx[i].base ? (uint32_t)(end - mux->idx[i].base) : 0);
++		w32(e + 8, 0x90000000); /* starts with a keyframe */
++	}
++	return 0;
++}
++
+ int rmr_mux_enable_gps(rmr_mux_t *mux, uint32_t max_records)
+ {
+ 	if (!mux || !max_records || mux->gps_max)
+diff --git a/rmr/rmr_mux.h b/rmr/rmr_mux.h
+index 5218bbe..b727a1e 100644
+--- a/rmr/rmr_mux.h
++++ b/rmr/rmr_mux.h
+@@ -109,6 +109,17 @@ uint32_t rmr_mux_discard_fragment(rmr_mux_t *mux);
+ /* Write mfra box for random access (optional, call before destroy). */
+ int rmr_mux_finalize(rmr_mux_t *mux);
+ 
++/*
++ * Fragment index, so that a player can skip through the file without
++ * reading all of it first. enable before rmr_mux_start to reserve room;
++ * rmr_mux_index returns the box (malloc'd) and where it goes in the
++ * file, for a pwrite once the file is otherwise complete. A file cut
++ * short keeps the empty room and plays as before. Not with GPS records:
++ * their boxes lie between the fragments and are not counted here.
++ */
++int rmr_mux_enable_index(rmr_mux_t *mux, uint32_t max_fragments);
++int rmr_mux_index(rmr_mux_t *mux, uint8_t **buf, uint32_t *len, uint64_t *file_off);
++
+ /*
+  * GPS record index (layout in rmr_gps.h). enable before rmr_mux_start
+  * to reserve room for max_records; the caller writes each record box

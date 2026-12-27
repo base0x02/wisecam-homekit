@@ -8,6 +8,12 @@
 <link rel="stylesheet" href="/a/wisecam.css">
 </head>
 <body>
+<nav class="bar" aria-label="Pages">
+  <a class="brand" href="/home.html"><img src="/a/brand.svg" alt="{{name}}"></a>
+  <a href="/home.html" aria-current="page">Settings</a>
+  <a href="/recordings.html">Recordings</a>
+  <a href="/advanced.html">Advanced</a>
+</nav>
 <main>
   <header>
     <h1 id="title">Camera</h1>
@@ -86,6 +92,8 @@
             </div>
           </fieldset>
           <label class="check"><input type="checkbox" id="flip">Turn upside down, for a ceiling mount</label>
+          <label class="check"><input type="checkbox" id="logo">Show the {{name}} logo in the corner</label>
+          <small>It's part of the video, so it also shows in the Home app and in recordings.</small>
           <p class="note" id="n-picture" role="status"></p>
         </div>
       </details>
@@ -102,6 +110,8 @@
         </div>
       </details>
 
+      <a class="go" href="/recordings.html"><b>Recording</b><span id="v-recording"></span></a>
+
       <details id="time">
         <summary><b>Time zone</b><span id="v-time"></span></summary>
         <div class="body"><form id="f-time">
@@ -115,8 +125,8 @@
   </div>
 
   <nav class="foot">
-    <a href="/advanced.html"><b>Advanced settings</b></a>
     <button type="button" class="text" id="restart">Restart camera</button>
+    <a href="/about.html">About</a>
     <a href="/x/logout.cgi">Log out</a>
   </nav>
 </main>

@@ -1,0 +1,19 @@
+#!/bin/sh
+# WiseCam: keeps room on the SD card while recording is on.
+PID=/run/wisecam-keep-room.pid
+
+start() {
+	start-stop-daemon -S -q -b -m -p $PID -x /usr/sbin/wisecam-recording -- keep-room
+}
+stop() {
+	start-stop-daemon -K -q -p $PID 2>/dev/null
+	rm -f $PID
+}
+
+case "$1" in
+	start) start ;;
+	stop) stop ;;
+	restart) stop; start ;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac
+exit 0

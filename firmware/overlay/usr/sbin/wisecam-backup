@@ -1,0 +1,319 @@
+#!/bin/sh
+# WiseCam: save this camera's settings to one file and put them back.
+#
+# The file is a gzipped tar that starts with a short description. It is not
+# encrypted: it holds the Wi-Fi key, the password hash and the HomeKit keys.
+# Only settings that differ from the firmware are saved.
+#
+# A backup knows which camera made it. On another camera the HomeKit pairing,
+# network addresses and keys are left out, so two cameras never share them.
+#
+#   wisecam-backup create <file>     save the settings to a file
+#   wisecam-backup save              save them to the SD card
+#   wisecam-backup list              JSON: the card and the backups on it
+#   wisecam-backup check <file>      JSON: what a file holds, or an error
+#   wisecam-backup restore <file>    put the settings back; restart afterwards
+#   wisecam-backup cgi full|portal   answer a web request; portal has no login,
+#                                    so it can restore but never hand out a backup
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+FOLDER=WISER_BACKUP
+UPLOAD=/tmp/wisecam-upload
+MAX_FILE=262144
+MAX_TAR=1048576
+
+# Settings that make sense on any camera
+SHARED="etc/hostname etc/TZ etc/timezone etc/timezone.source etc/ntp.source
+etc/default/ntp.conf etc/default/resolv.conf etc/default/rhkd
+etc/wpa_supplicant.conf etc/network/interfaces.d/wlan0 etc/network/interfaces.d/eth0
+etc/network/interfaces.d/usb0 etc/thingino.user.json etc/onvif.json etc/raptor.conf
+etc/wisecam-services.conf etc/cron/crontabs/root root/.ssh/authorized_keys"
+# Settings that belong to one camera, besides /etc/homekit and /etc/dropbear
+OWN="etc/ssl/certs/uhttpd.crt etc/ssl/private/uhttpd.key etc/thingino-api.key etc/thingino-snapshot.key"
+
+# Settings that can run commands or open a way in. First setup has no login, so
+# a file sent to it by anyone nearby must not be able to bring these along.
+RISKY="etc/cron/crontabs/root etc/default/rhkd root/.ssh/authorized_keys"
+careful=
+
+W=
+trap '[ -z "$W" ] || rm -rf "$W"' EXIT
+trap 'exit 1' HUP INT TERM
+work() { [ -n "$W" ] || W=$(mktemp -d /tmp/wisecam-backup.XXXXXX) || die "The camera is out of memory."; }
+die() { echo "$1" >&2; exit 1; }
+size() { stat -c %s "$1" 2>/dev/null || echo 0; }
+same_file() { [ -f "$1" ] && [ -f "$2" ] && [ "$(sha256sum <"$1")" = "$(sha256sum <"$2")" ]; }
+
+# From the chip's serial number, so it survives erasing the camera
+my_id() {
+	# shellcheck disable=SC1091
+	. /etc/init.d/lib-serial-mac
+	# shellcheck disable=SC2154
+	derive_serial_mac && printf '%02x%02x%02x%02x%02x' "$m1" "$m2" "$m3" "$m4" "$m5"
+}
+
+# ---- saving
+
+own_files() {
+	echo "$OWN"
+	(cd / && find etc/homekit etc/dropbear -type f 2>/dev/null)
+}
+
+create() { # <file>
+	work
+	rm -rf "$W/new" && mkdir "$W/new" || die "The camera is out of memory."
+	{
+		echo format=1
+		echo "id=$(my_id)"
+		echo "name=$(hostname)"
+		echo "build=$(sed -n 's/^BUILD="\(.*\)"/\1/p' /etc/wisecam-release)"
+		echo "date=$(date +%Y-%m-%dT%H:%M)"
+	} >"$W/new/wisecam-backup"
+	sed -n 's/^root:\([^:]*\):.*/\1/p' /etc/shadow >"$W/new/root-password"
+	for f in $SHARED $(own_files); do
+		allowed "$f" && [ -f "/$f" ] && [ ! -L "/$f" ] || continue
+		same_file "/$f" "/rom/$f" && continue
+		mkdir -p "$W/new/${f%/*}" && cat "/$f" >"$W/new/$f" || die "The camera is out of memory."
+	done
+	# The description goes first, so a list of backups needs only the start of each
+	(cd "$W/new" && find . -type f | sed 's/^\.\///' | grep -vx wisecam-backup | sort >"$W/names" &&
+		tar cf "$W/new.tar" wisecam-backup $(cat "$W/names")) && gzip -c "$W/new.tar" >"$1" ||
+		die "The camera couldn't make the backup."
+	(stage "$1") 2>/dev/null || die "The camera couldn't make the backup."
+}
+
+card() {
+	awk '$1 ~ /^\/dev\/mmcblk/ && $2 ~ /^\/mnt\// { print $2; exit }' /proc/mounts
+}
+
+save() {
+	c=$(card)
+	[ -n "$c" ] || die "No SD card found. The camera reads cards formatted as FAT32."
+	work
+	create "$W/out"
+	id=$(my_id)
+	to="$c/$FOLDER/$(hostname | tr -cd 'A-Za-z0-9-')-${id#??????}.wiser"
+	mkdir -p "$c/$FOLDER" 2>/dev/null && cat "$W/out" 2>/dev/null >"$to.new" || {
+		rm -f "$to.new" 2>/dev/null
+		die "The camera couldn't write to the SD card. It may be full or locked."
+	}
+	# Read it back from the card, not from memory
+	sync
+	echo 3 >/proc/sys/vm/drop_caches 2>/dev/null
+	same_file "$W/out" "$to.new" && mv "$to.new" "$to" || {
+		rm -f "$to.new"
+		die "The copy on the SD card is damaged, so it was removed. Try another card."
+	}
+	sync
+}
+
+# ---- reading
+
+allowed() { # <name>: nothing else is ever read from or written to a backup
+	case "$1" in *[!A-Za-z0-9._/-]* | *..* | */) return 1 ;; esac
+	case "$1" in
+		wisecam-backup | root-password) return 0 ;;
+		etc/homekit/store/*/* | etc/dropbear/*/*) return 1 ;;
+		etc/homekit/store/?* | etc/homekit/setup.txt | etc/dropbear/?*) return 0 ;;
+	esac
+	for a in $SHARED $OWN; do [ "$a" = "$1" ] && return 0; done
+	return 1
+}
+
+value() { sed -n "s/^$1=//p" | head -n 1 | tr -cd 'A-Za-z0-9:-' | head -c 40; }
+
+# Unpack into a folder in memory. Nothing on the camera changes.
+stage() { # <file>
+	work
+	bad="This isn't a camera backup, or it is damaged."
+	[ "$(size "$1")" -gt 0 ] && [ "$(size "$1")" -le $MAX_FILE ] || die "$bad"
+	gzip -dc "$1" 2>/dev/null | head -c $((MAX_TAR + 1)) >"$W/in.tar"
+	[ "$(size "$W/in.tar")" -le $MAX_TAR ] && gzip -t "$1" 2>/dev/null || die "$bad"
+	tar tf "$W/in.tar" >"$W/in.names" 2>/dev/null && tar tvf "$W/in.tar" >"$W/in.long" 2>/dev/null || die "$bad"
+	[ "$(head -n 1 "$W/in.names")" = wisecam-backup ] || die "$bad"
+	while IFS= read -r n; do allowed "$n" || die "$bad"; done <"$W/in.names" || exit 1
+	# Plain files only: no links, folders or devices
+	! grep -qvE '^-' "$W/in.long" && ! grep -qE ' -> | link to ' "$W/in.long" || die "$bad"
+	rm -rf "$W/in" && mkdir "$W/in" && tar xf "$W/in.tar" -C "$W/in" 2>/dev/null || die "$bad"
+	[ "$(value format <"$W/in/wisecam-backup")" = 1 ] || die "This backup was made by a newer version of this software."
+}
+
+describe() { # reads a description: JSON fields
+	d=$(cat)
+	i=$(printf '%s\n' "$d" | value id)
+	[ -n "$i" ] && [ "$i" = "$(my_id)" ] && s=true || s=false
+	printf '"name":"%s","date":"%s","build":"%s","same":%s' "$(printf '%s\n' "$d" | value name)" \
+		"$(printf '%s\n' "$d" | value date)" "$(printf '%s\n' "$d" | value build)" "$s"
+}
+
+check() { stage "$1" && printf '{%s}\n' "$(describe <"$W/in/wisecam-backup")"; }
+
+# Backups on the card, by path: ours, and files copied there from a computer
+on_card() {
+	c=$(card)
+	[ -n "$c" ] || return 0
+	for f in "$c/$FOLDER"/*.wiser "$c"/*.wiser; do
+		[ -f "$f" ] && [ "$(size "$f")" -le $MAX_FILE ] || continue
+		case "${f#"$c"/}" in *[!A-Za-z0-9._/-]* | */.* | .*) continue ;; esac
+		[ "$(gzip -dc "$f" 2>/dev/null | head -c 14)" = wisecam-backup ] && echo "$f"
+	done | head -n 20
+}
+
+list() {
+	[ -n "$(card)" ] && k=true || k=false
+	printf '{"card":%s,"backups":[' $k
+	sep=
+	for f in $(on_card); do
+		printf '%s{"file":"%s",%s}' "$sep" "$f" \
+			"$(gzip -dc "$f" 2>/dev/null | head -c 1024 | tail -c 512 | tr -d '\000' | describe)"
+		sep=,
+	done
+	printf ']}\n'
+}
+
+# ---- restoring
+
+put() { # <name> [<source>]
+	src=${2:-$W/in/$1}
+	same_file "$src" "/$1" && return 0
+	mode=600
+	case "$1" in
+		etc/raptor.conf | etc/wpa_supplicant.conf | etc/thingino.user.json | etc/onvif.json) ;;
+		etc/default/* | etc/network/* | etc/cron/* | etc/ssl/certs/*) mode=644 ;;
+		etc/homekit/* | etc/dropbear/* | etc/*/* | etc/*.key | root/*) ;;
+		*) mode=644 ;;
+	esac
+	mkdir -p "/${1%/*}" && cat "$src" >"/$1.new" && chmod $mode "/$1.new" && mv "/$1.new" "/$1" && return 0
+	rm -f "/$1.new"
+	die "The camera couldn't save the settings. Its storage may be full."
+}
+
+restore() { # <file>
+	stage "$1"
+	in=$W/in
+	id=$(value id <"$in/wisecam-backup")
+	[ -n "$id" ] && [ "$id" = "$(my_id)" ] && same=true || same=false
+
+	if [ -f "$in/etc/thingino.user.json" ]; then
+		jct "$in/etc/thingino.user.json" print >/dev/null 2>&1 || die "This backup is damaged."
+		if [ -n "$careful" ]; then
+			jct "$in/etc/thingino.user.json" del webui.auth_bypass_ips >/dev/null 2>&1
+			[ -z "$(jct "$in/etc/thingino.user.json" get webui.auth_bypass_ips 2>/dev/null)" ] || die "This backup can't be used here."
+		fi
+		if [ $same = false ]; then
+			for k in eth.mac wlan.mac; do
+				jct "$in/etc/thingino.user.json" del $k >/dev/null 2>&1
+				v=$(jct /etc/thingino.json get $k 2>/dev/null)
+				[ -z "$v" ] || jct "$in/etc/thingino.user.json" set $k "$v" >/dev/null 2>&1 || die "The camera couldn't read its own address."
+			done
+		fi
+	fi
+
+	for f in $SHARED; do
+		[ -n "$careful" ] && case " $RISKY " in *" $f "*) continue ;; esac
+		if [ -f "$in/$f" ]; then
+			put "$f"
+		else
+			# Not in the backup: it had the firmware's own value then. Wi-Fi and
+			# hardware settings stay, so the camera can still be reached.
+			case "$f" in etc/wpa_supplicant.conf | etc/thingino.user.json) continue ;; esac
+			if [ -f "/rom/$f" ]; then put "$f" "/rom/$f"; else rm -f "/$f"; fi
+		fi
+	done
+
+	if [ $same = true ]; then
+		if [ -d "$in/etc/homekit/store" ]; then
+			# HomeKit keeps its store open and could write over the restored one
+			/etc/init.d/S98rhkd stop >/dev/null 2>&1
+			for f in /etc/homekit/store/*; do
+				[ -f "$in$f" ] || rm -f "$f"
+			done
+		fi
+		for f in $(cd "$in" && find etc/homekit etc/dropbear $OWN -type f 2>/dev/null); do put "$f"; done
+	fi
+
+	hash=$(head -n 1 "$in/root-password" 2>/dev/null)
+	if printf '%s' "$hash" | grep -qE '^\$[0-9a-z]+\$[A-Za-z0-9./$=,+-]+$'; then
+		printf 'root:%s\n' "$hash" | chpasswd -e >/dev/null 2>&1 || die "The camera couldn't restore the password."
+	fi
+	sync
+}
+
+# ---- web requests
+
+send_json() {
+	printf 'Status: %s\n' "${2:-200 OK}"
+	printf 'Content-Type: application/json\nCache-Control: no-store\nConnection: close\n\n%s\n' "$1"
+	exit 0
+}
+error() { send_json "{\"error\":{\"message\":\"$(printf '%s' "${1:-That did not work.}" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')\"}}" "${2:-422 Unprocessable Entity}"; }
+
+cgi() { # full|portal
+	exec 9>/run/wisecam-backup.lock
+	flock -n 9 || error "The camera is still busy with a backup. Try again in a moment." "409 Conflict"
+	work # here, not in a subshell, so it is always cleaned up
+	# A browser only sends these content types to its own site, which keeps
+	# other web pages from using a login on this one.
+	case "$REQUEST_METHOD ${CONTENT_TYPE%%;*}" in
+		"GET "*)
+			[ "$QUERY_STRING" = download ] || send_json "$(list)"
+			[ "$1" = full ] || error "Not available here." "403 Forbidden"
+			out=$(create "$W/out" 2>&1) || error "$out"
+			printf 'Content-Type: application/octet-stream\nCache-Control: no-store\nConnection: close\n'
+			printf 'Content-Length: %s\n' "$(size "$W/out")"
+			printf 'Content-Disposition: attachment; filename="%s-%s.wiser"\n\n' \
+				"$(hostname | tr -cd 'A-Za-z0-9-')" "$(date +%Y-%m-%d)"
+			# The web server may end this script once it has every byte, so
+			# remove the file first and send it from the open handle.
+			exec 3<"$W/out"
+			rm -rf "$W"
+			W=
+			cat <&3
+			exit 0
+			;;
+		"POST application/x-wisecam")
+			case "$CONTENT_LENGTH" in '' | *[!0-9]* | ????????*) CONTENT_LENGTH=0 ;; esac
+			[ "$CONTENT_LENGTH" -gt 0 ] && [ "$CONTENT_LENGTH" -le $MAX_FILE ] || error "This isn't a camera backup."
+			rm -f "$UPLOAD"
+			head -c "$CONTENT_LENGTH" >"$UPLOAD"
+			out=$(check "$UPLOAD" 2>&1) || { rm -f "$UPLOAD"; error "$out"; }
+			send_json "$out"
+			;;
+		"POST application/json")
+			case "$CONTENT_LENGTH" in '' | *[!0-9]* | ????*) CONTENT_LENGTH=0 ;; esac
+			body=$(head -c "$CONTENT_LENGTH")
+			field() { printf '%s' "$body" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([A-Za-z0-9._\\/-]*\\)\".*/\\1/p"; }
+			case "$(field do)" in
+				save)
+					[ "$1" = full ] || error "Not available here." "403 Forbidden"
+					out=$(save 2>&1) || error "$out"
+					send_json "$(list)"
+					;;
+				restore)
+					want=$(field file)
+					from=
+					if [ "$want" = upload ]; then
+						[ -f "$UPLOAD" ] && from=$UPLOAD
+						[ "$1" = full ] || careful=1
+					else
+						for f in $(on_card); do [ "$f" = "$want" ] && from=$f; done
+					fi
+					[ -n "$from" ] || error "That backup is no longer there. Choose it again."
+					out=$(restore "$from" 2>&1) || error "$out"
+					rm -f "$UPLOAD"
+					# Answer first, then restart on its own
+					setsid sh -c 'sleep 3; sync; reboot -f' </dev/null >/dev/null 2>&1 9>&- &
+					send_json '{"restarting":true}'
+					;;
+			esac
+			;;
+	esac
+	error "Unknown request." "400 Bad Request"
+}
+
+case "$1 $#" in
+	"create 2" | "check 2" | "restore 2" | "cgi 2") "$1" "$2" ;;
+	"save 1" | "list 1") "$1" ;;
+	*) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
+esac

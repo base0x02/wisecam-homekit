@@ -1,0 +1,69 @@
+rmr: right file names after a restart, and sound where it belongs
+
+Files are named by the clock, which is wrong until the network has set it.
+Wait for that, for a minute at most.
+
+A file that started before the audio ring was there got no audio track, so it
+had no sound. Wait a few seconds for it. If it comes later still, leave it out:
+it was written into the video, and players took that for broken pictures.
+
+--- a/rmr/rmr_main.c
++++ b/rmr/rmr_main.c
+@@ -308,6 +308,26 @@
+ 	st->tz_off_s = off_s;
+ }
+ 
++/* What a file can't get later: its name, from a clock that is off after a
++ * restart until the network answers, and its audio track, from a ring that
++ * opens a moment after the video's. Wait for them, but not for ever: a minute
++ * after the start of the system, and five seconds. */
++static bool ready_to_record(const rmr_state_t *st)
++{
++	static bool clock_ok;
++	static int64_t asked_us;
++	struct timespec up;
++	if (!clock_ok)
++		clock_ok = access("/run/sync_success", F_OK) == 0 ||
++			   clock_gettime(CLOCK_MONOTONIC, &up) != 0 || up.tv_sec >= 60;
++	if (!clock_ok)
++		return false;
++	if (!asked_us)
++		asked_us = rss_timestamp_us();
++	return !st->audio_enabled || st->audio_ring ||
++	       rss_timestamp_us() - asked_us >= 5000000;
++}
++
+ static int start_segment(rmr_track_t *t)
+ {
+ 	rmr_state_t *st = t->st;
+@@ -1361,7 +1381,7 @@
+ 
+ 	/* Start new segment if needed */
+ 	if (!t->mux) {
+-		if (!meta->is_key || start_segment(t) < 0)
++		if (!meta->is_key || !ready_to_record(t->st) || start_segment(t) < 0)
+ 			return;
+ 		t->v_ts_base = -1;
+ 		t->a_dts = 0;
+@@ -1395,7 +1415,8 @@
+ 	rmr_state_t *st = t->st;
+ 
+ 	/* Start clip with pre-buffer */
+-	if (clip_want && !t->clip_mux && rmr_storage_available(st->clip_storage)) {
++	if (clip_want && !t->clip_mux && ready_to_record(st) &&
++	    rmr_storage_available(st->clip_storage)) {
+ 		if (open_clip_with_prebuffer(t) == 0)
+ 			RSS_INFO("motion clip active");
+ 	}
+--- a/rmr/rmr_mux.c
++++ b/rmr/rmr_mux.c
+@@ -1079,6 +1079,9 @@
+ {
+ 	if (!mux || !sample || !sample->data || !sample->size)
+ 		return -1;
++	/* No track for it: the header was written before audio arrived. */
++	if (!mux->has_audio)
++		return -1;
+ 	if (mux->a_count >= MUX_MAX_SAMPLES)
+ 		return -1;
+ 

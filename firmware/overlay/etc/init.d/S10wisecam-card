@@ -1,0 +1,40 @@
+#!/bin/sh
+# After a restart, a card that was already in the slot often doesn't answer, and
+# stays missing until somebody takes it out and puts it back. Switching the slot
+# off and on once the driver is running wakes it up. In the background: a camera
+# without a card, or with one that works, must not start any slower.
+HOST=/sys/devices/platform/jzmmc_v1.2.0
+JSON=/etc/thingino.json
+
+found() { [ -e /sys/class/block/mmcblk0 ]; }
+in_slot() { [ "$(cat $HOST/present 2>/dev/null)" = Y ]; }
+
+wake() {
+	sleep 3
+	pin=$(jct $JSON get gpio.mmc_power.pin 2>/dev/null)
+	case "$pin" in '' | *[!0-9]*) return ;; esac
+	on=1 off=0
+	[ "$(jct $JSON get gpio.mmc_power.active_low 2>/dev/null)" = true ] && on=0 off=1
+	for try in 1 2 3; do
+		found && return
+		in_slot || return
+		logger -t wisecam-card "The SD card doesn't answer. Switching its power off and on, try $try."
+		mmc 0 -r
+		sleep 1
+		gpio set "$pin" $off
+		sleep "$try"
+		gpio set "$pin" $on
+		sleep 1
+		mmc 0
+		for _ in 1 2 3 4 5; do
+			sleep 1
+			found && logger -t wisecam-card "The SD card answers now." && return
+		done
+	done
+	logger -t wisecam-card "The SD card still doesn't answer."
+}
+
+case "$1" in
+	start) wake </dev/null >/dev/null 2>&1 & ;;
+esac
+exit 0

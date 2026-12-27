@@ -8,6 +8,7 @@
 #   wisecam-settings status                 JSON for the web page
 #   wisecam-settings set flip on|off        turn the picture upside down
 #   wisecam-settings set night auto|on|off  night vision
+#   wisecam-settings set logo on|off        our logo in the corner of the picture
 #   wisecam-settings set mic on|off         restarts video for a short while
 #   wisecam-settings set speaker on|off     restarts video for a short while
 #   wisecam-settings set name <name>        letters, digits and hyphens
@@ -69,9 +70,13 @@ status() {
 	[ -e "$1" ] && paired=true || paired=false
 	printf '{"name":"%s","ssid":"%s","signal":%s,"timezone":"%s",' \
 		"$(esc "$(hostname)")" "$(esc "${ssid%\"}")" "${signal:-null}" "$(esc "$(cat /etc/timezone 2>/dev/null)")"
+	printf '"logo":%s,' "$(bool yes "$(conf osd.logo visible true)")"
 	printf '"flip":%s,"night":"%s","mic":%s,"speaker":%s,"busy":%s,' \
 		"$flip" "$night" "$(bool yes "$(conf audio enabled true)")" \
 		"$(bool yes "$(conf audio ao_enabled false)")" "$(bool busy)"
+	rec=off
+	yes "$(conf recording enabled false)" && { [ "$(conf recording mode continuous)" = motion ] && rec=motion || rec=always; }
+	printf '"recording":"%s",' "$rec"
 	printf '"homekit":{"running":%s,"paired":%s}}\n' "$(bool pidof rhkd)" "$paired"
 }
 
@@ -87,6 +92,7 @@ set_name() {
 	fi
 	hostname "$1"
 	/etc/init.d/S50mdnsd restart >/dev/null 2>&1
+	/etc/init.d/S48webui-config start >/dev/null 2>&1 # the name on the login page
 	return 0
 }
 
@@ -125,6 +131,13 @@ case "$1 $2" in
 		put image hflip "$v"
 		put image vflip "$v"
 		raptorctl rvd set-hflip "$v" >/dev/null 2>&1 && raptorctl rvd set-vflip "$v" >/dev/null 2>&1 ||
+			die "Saved, but the picture didn't change yet. Restart the camera to use it."
+		;;
+	"set logo")
+		v=$(onoff "$3" true false) || exit 1
+		put osd.logo visible "$v"
+		[ "$v" = true ] && v=show || v=hide
+		raptorctl rod $v-element logo >/dev/null 2>&1 ||
 			die "Saved, but the picture didn't change yet. Restart the camera to use it."
 		;;
 	"set night")

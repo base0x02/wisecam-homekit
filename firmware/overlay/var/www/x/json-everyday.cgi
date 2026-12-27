@@ -30,7 +30,7 @@ case "$REQUEST_METHOD" in
 		body=$(head -c "$len")
 		name=$(field set)
 		case "$name" in
-			flip | night | mic | speaker) out=$($S set "$name" "$(field value)" 2>&1) ;;
+			flip | night | logo | mic | speaker) out=$($S set "$name" "$(field value)" 2>&1) ;;
 			name) out=$($S set name "$(text value64)" 2>&1) ;;
 			password) out=$(text value64 | $S set password 2>&1) ;;
 			wifi) out=$(text value64 | $S set wifi "$(text ssid64)" 2>&1) ;;

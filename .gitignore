@@ -14,3 +14,6 @@
 WYZE_BACKUP_*/
 /backups/
 combined_backup.bin
+# Notes kept on this computer only
+/FEATURES.md
+/FINDINGS.md

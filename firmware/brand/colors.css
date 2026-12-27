@@ -1,0 +1,11 @@
+:root {
+  color-scheme: light dark;
+  --ground: #eef0f3; --panel: #fff; --ink: #1b1d22; --soft: #565c67; --line: #dadde3;
+  --edge: #7f8794; --field: #fff; --accent: #7d1f6e; --on-accent: #fff; --bad: #b3261e; --on-bad: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #2c3140; --panel: #394054; --ink: #f4f2f7; --soft: #bfc4d4; --line: #525a72;
+    --edge: #98a0b8; --field: #2c3140; --accent: #ffc7a6; --on-accent: #2c3140; --bad: #ffb4ab; --on-bad: #2c3140;
+  }
+}

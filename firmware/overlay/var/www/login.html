@@ -9,7 +9,9 @@
 </head>
 <body>
 <main class="small">
-  <header><h1>Your camera</h1><p>Log in to change its settings.</p></header>
+  <p><img src="/a/brand.svg" alt="{{name}}" height="40"></p>
+  <p class="tagline">{{tagline}}</p>
+  <h1 class="host" id="host"></h1>
   <form id="login" class="panel" style="padding: 22px 18px">
     <label class="field" style="border: 0">Username <input id="user" name="username" value="root" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
     <label class="field" style="border: 0">Password <input id="pass" name="password" type="password" required autofocus autocomplete="current-password"></label>
@@ -17,10 +19,17 @@
     <p class="note" id="note" role="alert" style="border: 0"></p>
     <button id="go">Log in</button>
   </form>
-  <p class="soft" style="padding: 0 4px"><small>Forgot the password? It's the one you chose when you set up the camera.</small></p>
 </main>
 <script src="/a/wisecam.js"></script>
 <script>
+// The camera's name, from a file it writes when it starts or gets a new name.
+document.head.append(Object.assign(document.createElement("script"), {
+  src: "/a/runtime-config.js?" + Date.now(),
+  onload: () => {
+    const name = window.thinginoUIConfig?.footer?.host;
+    if (name) { $("host").textContent = name; document.title = "Log in to " + name; }
+  },
+}));
 $("show").onchange = () => { $("pass").type = $("show").checked ? "text" : "password"; };
 $("login").onsubmit = async (e) => {
   e.preventDefault();

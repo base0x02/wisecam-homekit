@@ -1,0 +1,223 @@
+#!/bin/sh
+# WiseCam: recording to the SD card, and what is on it.
+#
+# rmr writes the video and rmd tells it when something moves. This sets both up,
+# lists the files, and removes the oldest ones when the card is nearly full.
+#
+#   wisecam-recording status                       JSON for the web page
+#   wisecam-recording set mode off|motion|always   restarts video for a short while
+#   wisecam-recording set sound on|off             restarts video for a short while
+#   wisecam-recording set sensitivity low|normal|high
+#   wisecam-recording list YYYY-MM-DD              JSON, one day
+#   wisecam-recording path <recording>             checks a name, prints the file
+#   wisecam-recording delete <recording>|YYYY-MM-DD
+#   wisecam-recording trim                         make room now
+#   wisecam-recording keep-room                    trim every five minutes, while recording is on
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CONF=${CONF:-/etc/raptor.conf}
+MOUNTS=${MOUNTS:-/proc/mounts}
+PARTITIONS=/proc/partitions
+BUSY=/run/wisecam-video-restart
+
+die() { echo "$1" >&2; exit 1; }
+
+# One value from raptor.conf. The last one counts, as in the video programs.
+conf() { # <section> <key> <default>
+	v=$(awk -v s="$1" -v k="$2" '
+		/^[ \t]*\[/ { t = $0; gsub(/[][ \t\r]/, "", t); next }
+		t == s {
+			l = $0; sub(/[;#].*/, "", l); n = index(l, "="); if (!n) next
+			a = substr(l, 1, n - 1); b = substr(l, n + 1)
+			gsub(/[ \t]/, "", a); gsub(/[ \t\r"]/, "", b)
+			if (a == k) v = b
+		}
+		END { print v }' "$CONF" 2>/dev/null)
+	echo "${v:-$3}"
+}
+put() { raptorctl config set "$1" "$2" "$3" >/dev/null 2>&1 || die "The camera couldn't save this setting."; }
+yes() { case "$1" in 1 | true | yes | on) return 0 ;; *) return 1 ;; esac; }
+bool() { "$@" >/dev/null 2>&1 && printf true || printf false; }
+busy() { [ -f "$BUSY" ] && kill -0 "$(cat "$BUSY")" 2>/dev/null; }
+
+# The largest card partition of at least 512 MB, as rmr picks it.
+# Sets M (folder), SIZE and FREE (KB).
+card() {
+	M='' SIZE=0 FREE=0
+	while read -r dev mnt _; do
+		case "$dev $mnt" in /dev/mmcblk*\ /mnt/*) ;; *) continue ;; esac
+		# shellcheck disable=SC2046
+		set -- $(df -k "$mnt" 2>/dev/null | tail -n 1)
+		[ "${2:-0}" -ge 512000 ] 2>/dev/null && [ "$2" -gt "$SIZE" ] && M=$mnt SIZE=$2 FREE=$4
+	done <"$MOUNTS"
+	R=$M/raptor
+	[ -n "$M" ]
+}
+card_state() {
+	if card; then
+		[ "$(awk -v m="$M" '$2 == m { print substr($4, 1, 2) }' "$MOUNTS" | tail -n 1)" = ro ] && echo readonly || echo ready
+	elif grep -q '^/dev/mmcblk.* /mnt/' "$MOUNTS"; then
+		# A card written with the install image has one 255 MB partition, whatever its size.
+		awk '$4 ~ /^mmcblk[0-9]+$/ && $3 >= 512000 { big = 1 } END { print big ? "partial" : "small" }' "$PARTITIONS"
+	elif ls /dev/mmcblk[0-9] >/dev/null 2>&1; then echo unreadable
+	else echo none; fi
+}
+
+mode() {
+	yes "$(conf recording enabled false)" || { echo off; return; }
+	[ "$(conf recording mode continuous)" = motion ] && echo motion || echo always
+}
+
+days() {
+	for d in "$R"/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] "$R"/clips/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+		[ -d "$d" ] && echo "${d##*/}"
+	done | sort -ru
+}
+
+status() {
+	c=$(card_state)
+	card
+	case "$(conf motion sensitivity 3)" in 0 | 1 | 2) s=low ;; 3) s=normal ;; *) s=high ;; esac
+	now=false
+	if pidof rmr >/dev/null; then raptorctl rmr status 2>/dev/null | grep -q '"recording":true' && now=true; fi
+	printf '{"mode":"%s","sound":%s,"sensitivity":"%s","busy":%s,"running":%s,"recording":%s,' \
+		"$(mode)" "$(bool yes "$(conf recording audio true)")" "$s" "$(bool busy)" "$(bool pidof rmr)" "$now"
+	printf '"today":"%s","card":{"state":"%s","size":%s,"free":%s},"days":[' "$(date +%F)" "$c" "$SIZE" "$FREE"
+	[ -z "$M" ] || days | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $0 }'
+	printf ']}\n'
+}
+
+is_day() { printf '%s' "$1" | grep -qE '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$' && [ "$(printf '%s' "$1" | wc -l)" = 0 ]; }
+
+# The files being written now. They are listed, but can't be removed.
+open_files() {
+	for p in $(pidof rmr); do ls -l "/proc/$p/fd" 2>/dev/null | sed -n 's/.* -> \(.*\.mp4\)$/\1/p'; done
+}
+# The same as a file, for grep -f. Never empty: with an empty one, BusyBox grep -v
+# leaves nothing over, and nothing would ever be deleted.
+busy_list() { { echo -; open_files; } >/tmp/wisecam-open.$$; }
+
+list() {
+	is_day "$1" || die "Choose a day."
+	card || die "There's no SD card the camera can use."
+	busy_list
+	# name, size, time of the last write (the end of the recording)
+	find "$R/$1" "$R/clips/$1" -type f -name '[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*.mp4' -exec stat -c '%n %s %y' {} + 2>/dev/null |
+		awk -v r="$R/" -v o=/tmp/wisecam-open.$$ '
+			BEGIN { while ((getline l <o) > 0) w[l] = 1; printf "[" }
+			{
+				f = $1; t = f; sub(/.*\//, "", t)
+				printf "%s{\"file\":\"%s\",\"start\":\"%s\",\"end\":\"%s\",\"size\":%s,\"motion\":%s,\"open\":%s}", (NR > 1 ? "," : ""),
+					substr(f, length(r) + 1), substr(t, 1, 8), substr($4, 1, 8), $2,
+					(f ~ /\/clips\// ? "true" : "false"), (f in w ? "true" : "false")
+			}
+			END { print "]" }'
+	rm -f /tmp/wisecam-open.$$
+}
+
+# Only the names rmr gives its files, so nothing else on the card can be reached.
+path() {
+	[ "$(printf '%s' "$1" | wc -l)" = 0 ] &&
+		printf '%s' "$1" | grep -qE '^(clips/)?20[0-9]{2}-[0-9]{2}-[0-9]{2}/([0-9]{2}/)?[0-9]{2}-[0-9]{2}-[0-9]{2}[A-Za-z0-9_]{0,8}(\.[1-9])?\.mp4$' ||
+		die "That recording doesn't exist."
+	card || die "There's no SD card the camera can use."
+	[ -f "$R/$1" ] && [ ! -L "$R/$1" ] || die "That recording doesn't exist."
+	echo "$R/$1"
+}
+
+# Empty folders go, inner ones first. Not today's: the recorder may be about to use it.
+tidy() {
+	find "$R" -mindepth 1 -depth -type d -name '[0-9]*' ! -path "*/$(date +%F)*" -exec rmdir {} \; 2>/dev/null
+	return 0
+}
+
+delete() {
+	if is_day "$1"; then
+		card || die "There's no SD card the camera can use."
+		busy_list
+		find "$R/$1" "$R/clips/$1" -type f -name '*.mp4' 2>/dev/null | grep -vxFf /tmp/wisecam-open.$$ |
+			while IFS= read -r f; do rm -f "$f"; done
+		rm -f /tmp/wisecam-open.$$
+	else
+		f=$(path "$1") || exit 1
+		! open_files | grep -qxF "$f" || die "This is still being recorded. Try again when it has finished."
+		rm -f "$f" || die "The camera couldn't delete it. The card may be locked."
+	fi
+	tidy
+}
+
+# rmr keeps room only within the kind it is recording. After a change from "always"
+# to "motion" the old video would never go, and the card would fill. So this looks
+# at both kinds together, oldest first.
+trim() {
+	card || return 0
+	want=$((SIZE / 20))
+	[ $want -ge 600000 ] || want=600000
+	[ $want -le $((SIZE / 4)) ] || want=$((SIZE / 4))
+	[ "$FREE" -lt $want ] || return 0
+	busy_list
+	for d in $(days | sort); do
+		find "$R/$d" "$R/clips/$d" -type f -name '*.mp4' 2>/dev/null | grep -vxFf /tmp/wisecam-open.$$ |
+			awk '{ n = $0; sub(/.*\//, "", n); print n, $0 }' | sort | cut -d' ' -f2- >/tmp/wisecam-trim.$$
+		while IFS= read -r f; do
+			rm -f "$f"
+			card
+			[ "$FREE" -lt $want ] || break
+		done </tmp/wisecam-trim.$$
+		tidy
+		[ "$FREE" -lt $want ] || break
+	done
+	rm -f /tmp/wisecam-open.$$ /tmp/wisecam-trim.$$
+}
+
+restart_video() {
+	pidof rvd >/dev/null || return 0
+	# shellcheck disable=SC2016
+	setsid sh -c 'echo $$ >"$0"; /etc/init.d/S31raptor restart; /etc/init.d/S34wisecam-recording restart; rm -f "$0"' "$BUSY" </dev/null >/dev/null 2>&1 &
+	i=0
+	while [ ! -f "$BUSY" ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+}
+
+case "$1 $2" in
+	"status ") status ;;
+	"set mode")
+		case "$3" in off | motion | always) ;; *) die "Choose off, motion or always." ;; esac
+		! busy || die "Video is still restarting. Try again in a moment."
+		if [ "$3" = off ]; then
+			put motion record false
+			put recording enabled false
+		else
+			[ "$3" = motion ] && m=motion r=true || m=continuous r=false
+			put recording mode $m
+			put motion enabled true
+			put motion record $r
+			put motion record_post_sec 15
+			# One movement, one file, unless it goes on for five minutes
+			put recording clip_length_sec 300
+			put recording segment_minutes 5
+			# A second line behind "trim", should that ever stop
+			put recording clip_max_pct 95
+			put recording clip_max_mb 0
+			put recording min_free_mb 300
+			put recording enabled true
+		fi
+		restart_video
+		;;
+	"set sound")
+		case "$3" in on) v=true ;; off) v=false ;; *) die "Choose on or off." ;; esac
+		! busy || die "Video is still restarting. Try again in a moment."
+		put recording audio $v
+		restart_video
+		;;
+	"set sensitivity")
+		case "$3" in low) v=1 ;; normal) v=3 ;; high) v=4 ;; *) die "Choose low, normal or high." ;; esac
+		put motion sensitivity $v
+		raptorctl rmd sensitivity $v >/dev/null 2>&1 || die "Saved, but not in use yet. Restart the camera to use it."
+		;;
+	list\ *) list "$2" ;;
+	path\ *) path "$2" ;;
+	delete\ *) delete "$2" ;;
+	"trim ") trim ;;
+	"keep-room ") while [ "$(mode)" != off ]; do trim; sleep 300; done ;;
+	*) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
+esac

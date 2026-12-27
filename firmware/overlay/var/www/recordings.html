@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recordings</title>
+<link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
+</head>
+<body>
+<nav class="bar" aria-label="Pages">
+  <a class="brand" href="/home.html"><img src="/a/brand.svg" alt="{{name}}"></a>
+  <a href="/home.html">Settings</a>
+  <a href="/recordings.html" aria-current="page">Recordings</a>
+  <a href="/advanced.html">Advanced</a>
+</nav>
+<main>
+  <header>
+    <h1>Recordings</h1>
+    <p id="state" role="status">Checking…</p>
+    <button type="button" class="second" id="reload" hidden>Try again</button>
+  </header>
+
+  <noscript>This page needs JavaScript.</noscript>
+
+  <div class="panel" id="setup" hidden>
+    <details id="recording">
+      <summary><b>Record</b><span id="v-mode"></span></summary>
+      <div class="body">
+        <fieldset id="mode">
+          <legend>Record to the SD card</legend>
+          <label class="check"><input type="radio" name="mode" value="off">Off</label><br>
+          <label class="check"><input type="radio" name="mode" value="motion">When something moves</label><br>
+          <label class="check"><input type="radio" name="mode" value="always">All the time</label>
+        </fieldset>
+        <small id="about"></small>
+        <label class="field" id="l-sensitivity">Movement needed
+          <select id="sensitivity"><option value="high">A little</option><option value="normal">Normal</option><option value="low">A lot</option></select>
+          <small>This also changes the motion sensor in the Home app.</small></label>
+        <label class="check"><input type="checkbox" id="sound">Record sound</label>
+        <p class="note" id="n-mode" role="status"></p>
+      </div>
+    </details>
+  </div>
+
+  <section id="watch" hidden>
+    <h2>Watch</h2>
+    <div class="panel player">
+      <video id="video" controls playsinline preload="metadata" hidden></video>
+      <div class="body">
+        <p class="note" id="n-video" role="status"></p>
+        <div class="actions" id="tools" hidden>
+          <b id="now" style="flex: 1; min-width: 150px"></b>
+          <a id="save" download>Download</a>
+          <button type="button" class="text" id="delete">Delete</button>
+        </div>
+        <div class="daybar">
+          <button type="button" class="second" id="older" aria-label="Day before">‹</button>
+          <select id="day" aria-label="Day"></select>
+          <button type="button" class="second" id="newer" aria-label="Day after">›</button>
+        </div>
+        <div class="strip" id="strip" aria-hidden="true"></div>
+        <div class="hours" aria-hidden="true"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+      </div>
+      <ul class="clips" id="clips"></ul>
+    </div>
+    <p class="hint"><button type="button" class="text" id="delete-day">Delete this day</button></p>
+  </section>
+</main>
+<script src="/a/wisecam.js"></script>
+<script src="/a/recordings.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Put WiseCam on an SD card, for a camera that still runs Wyze's firmware (install)
-# or one that already runs WiseCam (upgrade). macOS only.
+# Put WiserCam on an SD card, for a camera that still runs Wyze's firmware (install)
+# or one that already runs WiserCam (upgrade). macOS only.
 #
 #   ./install.sh            asks everything
 #   ./install.sh upgrade    adds the update file; other files on the card stay
@@ -63,6 +63,20 @@ choose_card() {
   IFS='|' read -r DISK _ SIZE _ SCHEME FS MOUNT NAME <<<"$CARD"
 }
 
+# Settings saved by WiserCam itself. The card may be erased, so keep a copy of these too.
+save_settings() {
+  local f to
+  [ "$MOUNT" != - ] || return 0
+  for f in "$MOUNT"/WISER_BACKUP/*.wiser "$MOUNT"/*.wiser; do
+    [ -f "$f" ] || continue
+    to="backups/settings/$(date -r "$f" +%Y-%m-%d)-$(sha "$f" | cut -c1-8)-$(basename "$f")"
+    [ ! -e "$to" ] || continue
+    echo "Saving a copy of the settings backup to $to"
+    (umask 077; mkdir -p backups/settings && cat "$f" > "$to") && [ "$(sha "$f")" = "$(sha "$to")" ] ||
+      die "Could not copy the settings backup. Nothing was written to the card."
+  done
+}
+
 same_card() { cards | grep -qxF "$CARD" || die "The card changed while waiting. Nothing was written. Run this again."; }
 
 # A camera's Wyze backup is unique and the only way back, so keep a copy on this Mac.
@@ -81,8 +95,8 @@ save_backups() {
 }
 
 format_card() {
-  same_card; save_backups
-  diskutil eraseDisk FAT32 WISECAM MBRFormat "/dev/$DISK" >/dev/null || die "Could not format the card."
+  same_card; save_backups; save_settings
+  diskutil eraseDisk FAT32 WISER MBRFormat "/dev/$DISK" >/dev/null || die "Could not format the card."
   CARD=$(cards | grep "^$DISK|") || die "The card did not come back after formatting."
   IFS='|' read -r DISK _ SIZE _ SCHEME FS MOUNT NAME <<<"$CARD"
 }
@@ -134,8 +148,13 @@ upgrade() {
 Build $BUILD for $SENSOR goes on "$NAME" (/dev/$DISK). Other files on the card stay.
 The upgrade erases the camera's Wi-Fi, password and Apple Home pairing.
 TXT
+  if [ -n "$(find "$MOUNT" -maxdepth 2 -name '*.wiser' ! -name '._*' 2>/dev/null)" ]; then
+    echo "This card has a settings backup. From build 13, the camera offers to restore it during setup."
+  else
+    echo "To keep them, first save a backup on the camera's web page (from build 13): Advanced settings, Backup and restore."
+  fi
   yes_no "Add the upgrade file to this card?" || die "Stopped. The card was not changed."
-  same_card; save_backups
+  same_card; save_backups; save_settings
   out="$MOUNT/autoupdate-full.bin"
   rm -f "$out" "$MOUNT/autoupdate-full.done"     # the .done mark makes the camera skip the file
   [ "$(df -k "$MOUNT" | awk 'NR==2 {print $4}')" -gt 17000 ] || die "The card needs 17 MB of free space."
@@ -147,12 +166,12 @@ TXT
   diskutil eject "/dev/$DISK" >/dev/null || echo "Eject the card before you take it out."
   cat <<TXT
 
-Done. The copy was checked and the card is ready. (WiseCam build $BUILD, $SENSOR)
+Done. The copy was checked and the card is ready. (WiserCam build $BUILD, $SENSOR)
 
 1. Unplug the camera, insert the card, plug the camera in. No button needed.
 2. Do not unplug it for 4 minutes. The camera's own Wi-Fi network then appears.
-3. Take the card out. Join that network, open http://172.16.0.1 and set it up.
-4. In the Home app, remove the old camera and add it again.
+3. Join that network and open http://172.16.0.1. Set it up again, or restore a backup (from build 13).
+4. Take the card out. Without a backup, remove the old camera in the Home app and add it again.
 
 If the camera simply starts as before, it did not read the card and nothing changed.
 TXT
@@ -160,13 +179,13 @@ TXT
 
 initial() {
   local img m t f bad n sudo=sudo
-  img=$(ls "$DIST"/wisecam-homekit-*-sd.img 2>/dev/null) || die "No SD card image in $DIST. Run firmware/build.sh first."
+  img=$(ls "$DIST"/wiser-*-sd.img 2>/dev/null) || die "No SD card image in $DIST. Run firmware/build.sh first."
   [ "$(printf '%s\n' "$img" | wc -l | tr -d ' ')" = 1 ] || die "More than one SD card image in $DIST. Keep only one."
   check_sum "$img"
   choose_card
   [ "$(printf '%s' "$CARD" | cut -d'|' -f2)" -ge "$(stat -f %z "$img")" ] || die "The card is too small. Use 512 MB or more."
   confirm_erase
-  same_card; save_backups
+  same_card; save_backups; save_settings
   diskutil unmountDisk "/dev/$DISK" >/dev/null || die "The card is in use. Close what uses it and try again."
   if [ -w "/dev/r$DISK" ]; then sudo=; else echo "Writing needs your Mac password."; fi
   $sudo dd if="$img" of="/dev/r$DISK" bs=1m || die "Writing failed. Do not use this card."
@@ -184,7 +203,7 @@ initial() {
   diskutil eject "/dev/$DISK" >/dev/null || echo "Eject the card before you take it out."
   cat <<TXT
 
-Done. The card was checked and is ready. (WiseCam build $BUILD, both sensors)
+Done. The card was checked and is ready. (WiserCam build $BUILD, both sensors)
 
 1. Unplug the camera and insert the card.
 2. Hold SETUP while plugging in the power. Let go when the light turns blue.
@@ -196,10 +215,10 @@ TXT
 
 [ "$(uname)" = Darwin ] || die "This script needs macOS."
 [ -f "$DIST/SHA256SUMS" ] || die "No finished build in $DIST. Run firmware/build.sh first."
-BUILD=$(ls "$DIST" | sed -n 's/^wisecam-homekit-.*-build\([0-9]*\)-sd\.img$/\1/p' | tail -1)
+BUILD=$(ls "$DIST" | sed -n 's/^wiser-.*-build\([0-9]*\)-sd\.img$/\1/p' | tail -1)
 [ -n "$BUILD" ] || die "No finished build in $DIST. Run firmware/build.sh first."
 if [ -z "$MODE" ]; then
-  printf 'What does the camera run now?\n  1) Wyze firmware: first install, erases the card\n  2) WiseCam: upgrade\n'
+  printf 'What does the camera run now?\n  1) Wyze firmware: first install, erases the card\n  2) WiserCam: upgrade\n'
   case "$(ask 'Choose 1 or 2: ')" in 1) MODE=initial;; 2) MODE=upgrade;; *) die "Choose 1 or 2.";; esac
 fi
 case "$MODE" in initial) initial;; upgrade) upgrade;; *) die "Use: ./install.sh [initial|upgrade]";; esac

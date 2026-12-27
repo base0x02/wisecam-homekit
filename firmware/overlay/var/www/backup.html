@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backup and restore</title>
+<link rel="icon" type="image/svg+xml" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
+</head>
+<body>
+<nav class="bar" aria-label="Pages">
+  <a class="brand" href="/home.html"><img src="/a/brand.svg" alt="{{name}}"></a>
+  <a href="/home.html">Settings</a>
+  <a href="/recordings.html">Recordings</a>
+  <a href="/advanced.html" aria-current="page">Advanced</a>
+</nav>
+<main>
+  <header>
+    <h1>Backup and restore</h1>
+    <p>Save everything you set up: Wi-Fi, password, picture, services and the Apple Home pairing.</p>
+  </header>
+
+  <section>
+    <h2>Save</h2>
+    <p class="soft hint">Keep backups private. The file isn't encrypted, and it holds your Wi-Fi key and the keys to this camera.</p>
+    <div class="actions">
+      <button type="button" id="download">Download</button>
+      <button type="button" class="second" id="save" disabled>Save to SD card</button>
+    </div>
+    <p class="note" id="n-save" role="status">Looking for an SD card…</p>
+  </section>
+
+  <section>
+    <h2>Restore</h2>
+    <p class="soft hint">This replaces the current settings and restarts the camera.</p>
+    <div class="panel" id="list" hidden></div><br>
+    <div class="actions">
+      <button type="button" class="second" id="choose">Choose a file</button>
+      <input type="file" id="file" hidden>
+    </div>
+    <p class="note" id="n-restore" role="status"></p>
+  </section>
+  <p class="soft" id="secure" hidden><small>This page isn't encrypted on its way through your network. <a>Open the encrypted page</a> instead. Your browser will warn about the camera's own certificate.</small></p>
+</main>
+<script src="/a/wisecam.js"></script>
+<script src="/a/backup.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>About WiserCam</title>
+<link rel="icon" href="/a/favicon.svg">
+<link rel="stylesheet" href="/a/wisecam.css">
+</head>
+<body>
+<nav class="bar wide" aria-label="Pages">
+  <a class="brand" href="/home.html"><img src="/a/brand.svg" alt="{{name}}"></a>
+  <a href="/home.html">Settings</a>
+  <a href="/recordings.html">Recordings</a>
+  <a href="/advanced.html" aria-current="page">Advanced</a>
+</nav>
+<main class="wide about">
+  <header><h1>WiserCam</h1><p>{{tagline}}</p></header>
+
+  <section>
+    <div class="panel plain"><div class="body">
+      <dl>
+        <dt>Version</dt><dd>{{version}}</dd>
+        <dt>Build</dt><dd>{{build}}</dd>
+        <dt>Project</dt><dd><a href="https://github.com/base0x02/wisercam" rel="noreferrer">github.com/base0x02/wisercam</a></dd>
+        <dt>Made by</dt><dd><a href="https://github.com/base0x02" rel="noreferrer">base0x02</a></dd>
+      </dl>
+    </div></div>
+  </section>
+
+  <section>
+    <h2>Licence</h2>
+    <p>WiserCam is free software. You may use, study, share and change it under the
+      <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noreferrer">GNU General Public License, version 3</a>.
+      The parts listed below keep their own licences.</p>
+  </section>
+
+  <section>
+    <h2>Open source in this camera</h2>
+    <p class="soft">WiserCam is built on the work of these projects.</p>
+    <div class="table"><table>
+      <thead><tr><th>Project</th><th>What it does here</th><th>Licence</th></tr></thead>
+      <tbody>
+        <tr><th><a href="https://github.com/themactep/thingino-firmware" rel="noreferrer">Thingino</a></th><td>The camera system WiserCam is built on, and most of the detailed pages</td><td>MIT</td></tr>
+        <tr><th><a href="https://github.com/gtxaspec/raptor" rel="noreferrer">Raptor</a></th><td>Video, sound, motion and recording</td><td>GPL-3.0</td></tr>
+        <tr><th><a href="https://github.com/Small6oy/thingino-homekit" rel="noreferrer">thingino-homekit</a></th><td>The connection to Apple Home</td><td>GPL-3.0</td></tr>
+        <tr><th><a href="https://github.com/apple/HomeKitADK" rel="noreferrer">HomeKit ADK</a></th><td>Apple&#x27;s code for HomeKit accessories</td><td>Apache-2.0</td></tr>
+        <tr><th><a href="https://www.kernel.org/" rel="noreferrer">Linux</a></th><td>The operating system</td><td>GPL-2.0</td></tr>
+        <tr><th><a href="https://docs.u-boot.org/" rel="noreferrer">U-Boot</a></th><td>Starts the camera</td><td>GPL-2.0+</td></tr>
+        <tr><th><a href="https://buildroot.org/" rel="noreferrer">Buildroot</a></th><td>Puts the system together</td><td>GPL-2.0+</td></tr>
+        <tr><th><a href="https://www.busybox.net/" rel="noreferrer">BusyBox</a></th><td>System commands</td><td>GPL-2.0</td></tr>
+        <tr><th><a href="https://github.com/thingino/ingenic-sdk" rel="noreferrer">Ingenic SDK</a></th><td>Drivers for the image sensor</td><td>GPL-2.0+</td></tr>
+        <tr><th><a href="https://github.com/gtxaspec/rtl8189fs-wifi" rel="noreferrer">rtl8189fs</a></th><td>Wi-Fi driver</td><td>GPL-2.0</td></tr>
+        <tr><th><a href="https://w1.fi/wpa_supplicant/" rel="noreferrer">wpa_supplicant</a></th><td>Wi-Fi login</td><td>BSD-3-Clause</td></tr>
+        <tr><th><a href="https://uclibc-ng.org/" rel="noreferrer">uClibc-ng</a></th><td>System library</td><td>LGPL-2.1+</td></tr>
+        <tr><th><a href="https://git.openwrt.org/project/uhttpd.git" rel="noreferrer">uhttpd</a></th><td>Web server</td><td>ISC</td></tr>
+        <tr><th><a href="https://github.com/Mbed-TLS/mbedtls" rel="noreferrer">Mbed TLS</a></th><td>Encryption</td><td>Apache-2.0</td></tr>
+        <tr><th><a href="https://matt.ucc.asn.au/dropbear/dropbear.html" rel="noreferrer">Dropbear</a></th><td>Command line access (SSH)</td><td>MIT</td></tr>
+        <tr><th><a href="https://curl.se/" rel="noreferrer">curl</a></th><td>Sends pictures and messages</td><td>curl</td></tr>
+        <tr><th><a href="https://github.com/troglobit/mdnsd" rel="noreferrer">mdnsd</a></th><td>Lets other devices find the camera</td><td>BSD-3-Clause</td></tr>
+        <tr><th><a href="https://github.com/thingino/thingino-onvif" rel="noreferrer">thingino-onvif</a></th><td>Support for video recorders</td><td>MIT</td></tr>
+        <tr><th><a href="https://opus-codec.org/" rel="noreferrer">Opus</a></th><td>Sound format</td><td>BSD-3-Clause</td></tr>
+        <tr><th><a href="https://github.com/FreewareAdvancedAudio/faac" rel="noreferrer">FAAC</a></th><td>Sound format</td><td>LGPL-2.1+</td></tr>
+        <tr><th><a href="https://github.com/thom311/libnl" rel="noreferrer">libnl</a></th><td>Network library</td><td>LGPL-2.1+</td></tr>
+        <tr><th><a href="https://git.openwrt.org/project/odhcp6c.git" rel="noreferrer">odhcp6c</a></th><td>Network addresses</td><td>GPL-2.0</td></tr>
+        <tr><th><a href="https://github.com/relan/exfat" rel="noreferrer">exfat-utils</a></th><td>Formats SD cards</td><td>GPL-2.0+</td></tr>
+        <tr><th><a href="https://getbootstrap.com/" rel="noreferrer">Bootstrap</a></th><td>Layout of the detailed pages</td><td>MIT</td></tr>
+        <tr><th><a href="https://www.chartjs.org/" rel="noreferrer">Chart.js</a></th><td>Charts</td><td>MIT</td></tr>
+        <tr><th><a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noreferrer">QR Code Generator</a></th><td>The HomeKit code on the settings page</td><td>MIT</td></tr>
+      </tbody>
+    </table></div>
+    <p class="soft"><small>The camera chip also needs a video library from its maker, Ingenic, which isn't open source.</small></p>
+  </section>
+
+  <section>
+    <h2>Use at your own risk</h2>
+    <p>WiserCam comes without any warranty. Installing it replaces your camera's original software and can make the
+      camera unusable. You do this at your own risk. The author isn't responsible for any damage to your hardware,
+      loss of data or other problems.</p>
+    <p>WiserCam is an independent project. It isn't made, approved or supported by Wyze or Apple.</p>
+  </section>
+
+  <section>
+    <h2>Made with the help of AI</h2>
+    <p>Parts of WiserCam were developed with AI.</p>
+  </section>
+</main>
+</body>
+</html>

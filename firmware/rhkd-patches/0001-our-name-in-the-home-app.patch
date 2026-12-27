@@ -1,0 +1,17 @@
+rhkd: our name as the maker, in the Home app's details
+
+build.sh fills in the name.
+
+--- a/src/rhkd/camera.c
++++ b/src/rhkd/camera.c
+@@ -1423,8 +1423,8 @@
+ static HAPAccessory accessory = {
+     .aid = 1,
+     .category = kHAPAccessoryCategory_IPCameras,
+-    .name = "Thingino Camera",
+-    .manufacturer = "Thingino",
++    .name = "{{name}} Camera",
++    .manufacturer = "{{name}}",
+     .model = "rhkd",
+     .serialNumber = "0000000001",
+     .firmwareVersion = RHKD_VERSION,

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set up your camera</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="wisecam.css">
+</head>
+<body>
+<main class="small">
+  <p><img src="brand.svg" alt="{{name}}" height="40"></p>
+  <p class="tagline">{{tagline}}</p>
+  <header><h1 id="title">Set up your camera</h1><p id="intro">Give it a name and connect it to your Wi-Fi.</p></header>
+  <noscript>This page needs JavaScript. If this window has none, open http://172.16.0.1/ in your normal browser.</noscript>
+  <p class="note" id="late" role="status" hidden>Setup closes soon: it stays open for 10 minutes. If it closes, unplug the camera and plug it in again.</p>
+
+  <form id="config-form" class="panel plain" style="padding: 22px 18px; display: grid; gap: 16px">
+    <label class="field">Camera name
+      <input id="hostname" required maxlength="32" pattern="[A-Za-z0-9]([A-Za-z0-9\-]{0,30}[A-Za-z0-9])?" title="Letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <small>Letters, digits and hyphens.</small></label>
+    <label class="field">New password for the camera
+      <input id="rootpass" required minlength="8" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <small>At least 8 characters. You log in to the camera's web page with it, as the user root.</small></label>
+    <label class="field">Wi-Fi network
+      <input id="wlan_ssid" required maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <div id="nearby" class="nearby" hidden></div>
+    <div class="actions"><button type="button" class="second" id="scan">Look for networks</button></div>
+    <p class="note" id="scan-note" role="status"></p>
+    <label class="field">Wi-Fi password
+      <input id="wlan_pass" required minlength="8" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <small>The network has to be 2.4 GHz.</small></label>
+    <details id="more">
+      <summary>More options</summary>
+      <div class="body" style="padding: 12px 0 0">
+        <label class="field">SSH key
+          <textarea id="rootpkey" rows="3" autocapitalize="none" spellcheck="false"></textarea>
+          <small>For the command line. You can turn that on later, under Advanced.</small></label>
+        <label class="check"><input type="checkbox" id="wlan_ap">Make a Wi-Fi network of its own instead of joining one</label>
+      </div>
+    </details>
+    <p class="note" id="note" role="alert"></p>
+    <button>Continue</button>
+  </form>
+
+  <section id="review" class="panel plain" style="padding: 22px 18px; display: grid; gap: 16px" hidden>
+    <dl id="facts"></dl>
+    <p class="note" id="save-note" role="status"></p>
+    <div class="actions"><button type="button" id="save">Save and restart</button><button type="button" class="second" id="edit">Change something</button></div>
+  </section>
+
+  <section id="done" class="panel plain" style="padding: 22px 18px; display: grid; gap: 12px" hidden></section>
+</main>
+<script src="setup.js"></script>
+<script src="restore.js"></script>
+</body>
+</html>

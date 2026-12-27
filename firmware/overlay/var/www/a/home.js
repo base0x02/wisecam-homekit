@@ -16,9 +16,11 @@ function render(d) {
   $("v-wifi").textContent = d.ssid ? d.ssid + (d.signal === null ? "" : d.signal >= -67 ? ", good signal" : d.signal >= -75 ? ", fair signal" : ", weak signal") : "Not set up";
   $("v-picture").textContent = "Night vision " + NIGHT[d.night];
   $("v-sound").textContent = d.busy ? "Restarting…" : d.mic ? "Microphone " + (d.speaker ? "and speaker on" : "on") : "Off";
+  $("v-recording").textContent = { off: "Off", motion: "When something moves", always: "All the time" }[d.recording];
   $("v-time").textContent = d.timezone || "Not set";
   document.querySelector(`#night [value=${d.night}]`).checked = true;
   $("flip").checked = d.flip;
+  $("logo").checked = d.logo;
   $("mic").checked = d.mic;
   $("speaker").checked = d.mic && d.speaker;
   $("mic").disabled = d.busy;
@@ -221,6 +223,7 @@ async function picture(body) {
 }
 $("night").onchange = (e) => picture({ set: "night", value: e.target.value });
 $("flip").onchange = () => picture({ set: "flip", value: $("flip").checked ? "on" : "off" });
+$("logo").onchange = () => picture({ set: "logo", value: $("logo").checked ? "on" : "off" });
 
 /* Sound */
 async function sound(id, label) {
